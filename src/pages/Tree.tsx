@@ -5,6 +5,7 @@ import { ageOf, ageText, childrenOf, cousinsKids, daysToBirthday, indexOf, paren
 import { CARD_H, CARD_W, layoutTree } from '../lib/layout';
 import { photoOf, shrink, usePhotoTick } from '../lib/photos';
 import { Mic } from './Mic';
+import { missing, parseDate, parseStory } from '../lib/story';
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -12,7 +13,30 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 export function Tree() {
   const s = useStore();
   usePhotoTick();
-  const { people, me } = s;
+  const { me } = s;
+  const base = s.people;
+  // סיפור המשפחה: הטקסט מפוענח תוך כדי, והאנשים החדשים נכנסים לעץ אחד אחד
+  const storyOn = !s.readOnly && (s.mode === 'story' || (s.loaded && base.length === 0));
+  const [text, setText] = useState('');
+  const [live, setLive] = useState('');
+  const ids = useRef(new Map<string, string>());
+  useEffect(() => { const t = setTimeout(() => setLive(text), 450); return () => clearTimeout(t); }, [text]);
+  const draft = useMemo(() => (storyOn ? parseStory(live, base, ids.current) : null), [storyOn, live, base]);
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    const n = draft?.added.length ?? 0;
+    if (shown === n) return;
+    if (shown > n) { setShown(n); return; }
+    const t = setTimeout(() => setShown(shown + 1), 420);
+    return () => clearTimeout(t);
+  }, [draft, shown]);
+  const people = useMemo(() => {
+    if (!draft) return base;
+    const hide = new Set(draft.added.slice(shown));
+    return draft.people.filter((p) => !hide.has(p.id));
+  }, [draft, base, shown]);
+  const baseIds = useMemo(() => new Set(base.map((p) => p.id)), [base]);
+  const skipped = useRef(new Set<string>());
   const L = useMemo(() => layoutTree(people), [people]);
   const ix = useMemo(() => indexOf(people), [people]);
   const [sel, setSel] = useState<string | null>(null);
@@ -177,29 +201,37 @@ export function Tree() {
     .sort((a, b) => a.d - b.d).slice(0, 3), [people]);
 
   const selected = sel ? ix.get(sel) ?? null : null;
-  const pick = (id: string) => { if (!dragged.current) { setSel(id); } };
+  const pick = (id: string) => { if (!dragged.current && !storyOn) { setSel(id); } };
 
-  if (s.loaded && !people.length) return <FirstPerson />;
+  const commit = () => {
+    if (!draft || !draft.changed.length) return;
+    // קודם האנשים עצמם, ורק אחר כך הקשרים ביניהם: השרת לא מקבל קשר לאדם שעוד לא נשמר
+    const bare = draft.changed.filter((p) => draft.added.includes(p.id)).map((p) => ({ ...p, parent_a: null, parent_b: null, partner_id: null }));
+    s.saveMany([...bare, ...draft.changed]);
+    if (!s.me && draft.first) s.setMe(draft.first);
+    setText(''); setLive(''); setShown(0); ids.current = new Map();
+    s.setMode('fill');
+  };
+  // השלמת פרטים: אדם אחרי אדם, לפי מה שחסר
+  const nextFill = useCallback(() => {
+    const todo = base.find((p) => missing(p).length > 0 && !skipped.current.has(p.id));
+    if (todo) { setSel(todo.id); focusPerson(todo.id); } else { setSel(null); s.setMode('done'); }
+  }, [base, focusPerson, s]);
+  useEffect(() => { if (s.mode === 'fill' && !storyOn && (!sel || !ix.has(sel))) nextFill(); }, [s.mode, storyOn]); // eslint-disable-line react-hooks/exhaustive-deps
+  const panelOpen = storyOn || !!selected;
 
   return (
-    <div className={`tree ${selected ? 'has-panel' : ''}`}>
+    <div className={`tree ${panelOpen ? 'has-panel' : ''}`}>
       <div className="strip">
         <h1 className="strip-title">
-          {me && kids.length > 0 ? (
+          {!people.length ? <>העץ מתחיל <mark className="insight">מסיפור אחד</mark></> : me && kids.length > 0 ? (
             <><span className="num">{kids.length}</span> ילדים של בני דודים, ל־<span className="num">{kids.filter((p) => p.has_photo).length}</span> מהם <mark className="insight">יש פנים</mark></>
           ) : (
             <><span className="num">{people.length}</span> אנשים ב־<span className="num">{L.gens.length}</span> דורות, ל־<span className="num">{people.filter((p) => p.has_photo).length}</span> <mark className="insight">יש פנים</mark></>
           )}
         </h1>
         <p className="strip-sub">
-          {me ? 'לחיצה על אדם מסמנת את הקו ביניכם. הספירה לפי מה שהוזן עד עכשיו.' : (
-            <label className="who-me">מי את או אתה בעץ?{' '}
-              <select className="field" value="" onChange={(e) => { s.setMe(e.target.value); focusPerson(e.target.value); }}>
-                <option value="" disabled>בחירה</option>
-                {[...people].sort((a, b) => a.name.localeCompare(b.name, 'he')).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-              </select>
-            </label>
-          )}
+          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. הספירה לפי מה שהוזן עד עכשיו.' : 'לחיצה על אדם פותחת את הפרטים שלו.'}
         </p>
       </div>
 
@@ -220,7 +252,7 @@ export function Tree() {
             const rel = relation(me, p.id, ix);
             return (
               <button key={p.id} type="button" className="card" data-id={p.id} style={{ left: at.x, top: at.y }}
-                data-me={p.id === me || undefined} data-sel={p.id === sel || undefined} data-path={onPath.has(p.id) || undefined}
+                data-draft={!baseIds.has(p.id) || undefined} data-me={p.id === me || undefined} data-sel={p.id === sel || undefined} data-path={onPath.has(p.id) || undefined}
                 onClick={() => pick(p.id)} aria-label={`${p.name}${rel ? ', ' + rel : ''}`}>
                 <span className="card-photo">
                   {img ? <img src={img} alt="" draggable={false} /> : <span className="card-init">{initials(p.name)}</span>}
@@ -254,6 +286,8 @@ export function Tree() {
           </button>
         </nav>
 
+        {!people.length && <p className="canvas-hint">כאן ייבנה העץ, אדם אחרי אדם.</p>}
+
         <div className="tools">
           <button type="button" className="press sq" aria-label="הגדלה" onClick={() => { const w = wrap.current!; const v = view.current; const k = clamp(v.k * 1.3, 0.12, 2.5); view.current = { k, x: w.clientWidth / 2 - ((w.clientWidth / 2 - v.x) * k) / v.k, y: w.clientHeight / 2 - ((w.clientHeight / 2 - v.y) * k) / v.k }; apply(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
@@ -262,6 +296,7 @@ export function Tree() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
           </button>
           <button type="button" className="press txt" onClick={() => fit()}>כל העץ</button>
+          {!s.readOnly && !storyOn && <button type="button" className="press txt" onClick={() => { setSel(null); s.setMode('story'); }}>עוד סיפור</button>}
           {me && L.pos.has(me) && <button type="button" className="press txt" onClick={() => { setSel(null); focusPerson(me); }}>אני</button>}
         </div>
 
@@ -288,43 +323,45 @@ export function Tree() {
         )}
       </div>
 
-      {selected && (
-        <Panel key={selected.id} p={selected} path={path}
-          onClose={() => setSel(null)} onGo={(id) => { setSel(id); focusPerson(id); }}
+      {storyOn && draft && (
+        <aside className="panel story" aria-label="סיפור המשפחה">
+          {base.length > 0 && (
+            <button type="button" className="panel-x press sq" onClick={() => { s.setMode(null); setText(''); setLive(''); }} aria-label="סגירה">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          )}
+          <h2>סיפור המשפחה</h2>
+          <p className="story-lead">מספרים כמו לחבר: מי נשוי למי, מי הילדים, מי ההורים והאחים. <strong>העץ נבנה תוך כדי.</strong></p>
+          <Mic long label="הקלטה" onText={(t) => setText((cur) => (cur ? cur + ' ' : '') + t)} />
+          <textarea className="field story-text" value={text} onChange={(e) => setText(e.target.value)} aria-label="סיפור המשפחה"
+            placeholder="לדוגמה: דנה נשואה ליואב עם 2 ילדים נועה ואיתי, גרים בחיפה, נועה 3.5.2015, איתי 2018, דנה בת של רות ומשה, דנה אחות של גיל" />
+          {draft.lines.length > 0 && (
+            <div className="story-got">
+              <span className="label">מה הבנתי</span>
+              <ol>{draft.lines.map((l, i) => <li key={i}>{l}</li>)}</ol>
+            </div>
+          )}
+          {draft.unknown.map((u) => <p key={u} className="err">לא הבנתי: {u}</p>)}
+          <p className="story-how">המילים שהעץ מבין: <b>נשואה ל</b>, <b>ילדים</b>, <b>בת של</b>, <b>בן של</b>, <b>אחות של</b>, <b>אח של</b>, <b>גרים ב</b>, ותאריך לידה אחרי השם.</p>
+          <button type="button" className="btn lead story-go" disabled={!draft.changed.length} onClick={commit}>
+            {draft.changed.length ? <>הוספה לעץ: <span className="num">{draft.added.length}</span> אנשים חדשים</> : 'הוספה לעץ'}
+          </button>
+        </aside>
+      )}
+
+      {selected && !storyOn && (
+        <Panel key={selected.id} p={selected} path={path} fill={s.mode === 'fill'}
+          onNext={() => { skipped.current.add(selected.id); nextFill(); }}
+          onClose={() => { setSel(null); if (s.mode === 'fill') s.setMode(null); }} onGo={(id) => { setSel(id); focusPerson(id); }}
           onDeleted={(p) => { setSel(null); setUndo(p); setTimeout(() => setUndo((u) => (u?.id === p.id ? null : u)), 9000); }} />
       )}
     </div>
   );
 }
 
-function FirstPerson() {
-  const s = useStore();
-  const [name, setName] = useState('');
-  const start = () => {
-    const n = name.trim();
-    if (!n) return;
-    const p = blank({ name: n });
-    s.save(p); s.setMe(p.id);
-  };
-  if (s.readOnly) return null;
-  return (
-    <div className="first">
-      <h1>העץ מתחיל ממך</h1>
-      <p>כותבים שם אחד. משם מוסיפים הורים, בני זוג וילדים, כל ענף בדקה.</p>
-      <form onSubmit={(e) => { e.preventDefault(); start(); }}>
-        <span className="with-mic">
-          <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="השם שלך" maxLength={60} autoFocus aria-label="השם שלך" />
-          <Mic onText={(t) => setName(t)} />
-        </span>
-        <button className="btn" type="submit" disabled={!name.trim()}>התחלה</button>
-      </form>
-    </div>
-  );
-}
-
 type Mode = 'kids' | 'partner' | 'parent';
 
-function Panel({ p, path, onClose, onGo, onDeleted }: { p: Person; path: string[]; onClose: () => void; onGo: (id: string) => void; onDeleted: (p: Person) => void }) {
+function Panel({ p, path, fill, onNext, onClose, onGo, onDeleted }: { p: Person; path: string[]; fill: boolean; onNext: () => void; onClose: () => void; onGo: (id: string) => void; onDeleted: (p: Person) => void }) {
   const s = useStore();
   const ix = useMemo(() => indexOf(s.people), [s.people]);
   const [mode, setMode] = useState<Mode | null>(null);
@@ -378,7 +415,7 @@ function Panel({ p, path, onClose, onGo, onDeleted }: { p: Person; path: string[
       </button>
 
       <div className="panel-head">
-        <button type="button" className="panel-photo" onClick={() => !ro && file.current?.click()} disabled={ro} aria-label={img ? 'החלפת תמונה' : 'העלאת תמונה'}>
+        <button type="button" className="panel-photo" data-missing={(fill && !p.has_photo) || undefined} onClick={() => !ro && file.current?.click()} disabled={ro} aria-label={img ? 'החלפת תמונה' : 'העלאת תמונה'}>
           {img ? <img src={img} alt={p.name} /> : <span className="card-init">{initials(p.name)}</span>}
           {!ro && <span className="panel-photo-cta">{img ? 'החלפה' : 'תמונה'}</span>}
         </button>
@@ -404,11 +441,13 @@ function Panel({ p, path, onClose, onGo, onDeleted }: { p: Person; path: string[
       )}
 
       <dl className="facts">
-        <div><dt>תאריך לידה</dt><dd>
-          <input className="field num" type="date" defaultValue={p.birth_date ?? ''} readOnly={ro} max={new Date().toISOString().slice(0, 10)} min="1850-01-01" aria-label="תאריך לידה"
+        <div data-missing={(fill && !p.birth_date) || undefined}><dt>תאריך לידה</dt><dd className="with-mic">
+          <input key={p.birth_date ?? 'none'} className="field num" type="date" defaultValue={p.birth_date ?? ''} readOnly={ro} max={new Date().toISOString().slice(0, 10)} min="1850-01-01" aria-label="תאריך לידה"
             onChange={(e) => { const v = e.target.value; if (v !== (p.birth_date ?? '') && (!v || (v >= '1850-01-01' && v <= new Date().toISOString().slice(0, 10)))) patch({ birth_date: v || null }); }} />
+        
+          {!ro && <Mic onText={(t) => { const v = parseDate(t); if (v) patch({ birth_date: v }); }} />}
         </dd></div>
-        <div><dt>לשון פנייה</dt><dd className="chips">
+        <div data-missing={(fill && !p.gender) || undefined}><dt>לשון פנייה</dt><dd className="chips">
           {(['f', 'm'] as const).map((g) => (
             <button key={g} type="button" className="chip" aria-pressed={p.gender === g} disabled={ro} onClick={() => patch({ gender: p.gender === g ? null : g })}>{g === 'f' ? 'בת' : 'בן'}</button>
           ))}
@@ -446,6 +485,12 @@ function Panel({ p, path, onClose, onGo, onDeleted }: { p: Person; path: string[
               </form>
             )}
           </div>
+          {fill && (
+            <div className="fill-next">
+              <span>{missing(p).length ? `חסר: ${missing(p).map((m) => ({ gender: 'לשון פנייה', birth: 'תאריך לידה', photo: 'תמונה' })[m]).join(', ')}` : 'הכול מלא'}</span>
+              <button type="button" className="btn lead" onClick={onNext}>הבא</button>
+            </div>
+          )}
           <div className="panel-foot">
             {s.me !== p.id && <button type="button" className="press txt" onClick={() => s.setMe(p.id)}>זה אני</button>}
             <button type="button" className="press txt danger" onClick={() => { if (confirm(`למחוק את ${p.name} מהעץ? אפשר לבטל מיד אחרי.`)) { s.remove(p.id); onDeleted(p); } }}>מחיקה</button>

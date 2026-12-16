@@ -8,8 +8,10 @@ import { Cover } from './pages/Cover';
 import { Open } from './pages/Open';
 import { Tree } from './pages/Tree';
 import { Game } from './pages/Game';
+import { Guide } from './pages/Guide';
 
 type Status = 'idle' | 'saving' | 'saved' | 'offline';
+export type Mode = 'story' | 'fill' | 'done' | null;
 interface Store {
   code: string | null;
   tree: TreeInfo | null;
@@ -18,6 +20,8 @@ interface Store {
   status: Status;
   loaded: boolean;
   readOnly: boolean;
+  mode: Mode;
+  setMode: (m: Mode) => void;
   setMe: (id: string | null) => void;
   save: (p: Person) => void;
   saveMany: (ps: Person[]) => void;
@@ -58,6 +62,7 @@ export function App() {
   const [loaded, setLoaded] = useState(!!cached);
   const [status, setStatus] = useState<Status>('idle');
   const [me, setMeState] = useState<string | null>(() => (code ? localStorage.getItem(lsMe(code)) : null));
+  const [mode, setMode] = useState<Mode>(null);
   const route = useRoute();
   const busy = useRef(0);
 
@@ -107,6 +112,7 @@ export function App() {
     return {
       code, tree, people, me, status, loaded,
       readOnly: !!tree?.is_demo,
+      mode, setMode,
       setMe: (id) => { setMeState(id); if (code) id ? localStorage.setItem(lsMe(code), id) : localStorage.removeItem(lsMe(code)); },
       save: (p) => {
         if (!code) return;
@@ -137,13 +143,13 @@ export function App() {
         setCode(c); setCodeState(c);
         const hit = readCache(c);
         setTree(hit?.tree ?? null); setPeople(hit?.people ?? []); setLoaded(!!hit);
-        setMeState(localStorage.getItem(lsMe(c)));
+        setMeState(localStorage.getItem(lsMe(c))); setMode(null);
         location.hash = '#/tree';
       },
-      leave: () => { setCode(null); setCodeState(null); setTree(null); setPeople([]); setMeState(null); location.hash = '#/open'; },
+      leave: () => { setMode(null); setCode(null); setCodeState(null); setTree(null); setPeople([]); setMeState(null); location.hash = '#/open'; },
       inviteLink: () => `${location.origin}/#/join/${code}`,
     };
-  }, [code, tree, people, me, status, loaded, track]);
+  }, [code, tree, people, me, status, loaded, track, mode]);
 
   // כפתור הלוגו מחזיק את פעולות המערכת
   const menu = useRef<HTMLElement>(null);
@@ -178,6 +184,7 @@ export function App() {
           <span className="bar-status" role="status" data-state={status}>{statusText}</span>
           <ai-menu ref={menu} chat="https://claude.ai/code/session_018qeN1BiiHrLbkLwYx21KsC" />
         </header>
+        <Guide page={page} />
         <main className="main">
           {page === 'cover' && <Cover />}
           {page === 'open' && <Open />}

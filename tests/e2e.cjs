@@ -78,7 +78,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await A.page.getByRole('button', { name: 'עץ לדוגמה' }).click();
   await A.page.waitForSelector('.card');
   ok((await A.page.locator('.card').count()) === 24, 'העץ לדוגמה מציג 24 אנשים');
-  await A.page.locator('.who-me select').selectOption(NETA);
+  await A.page.locator('select.who-me').selectOption(NETA);
   await A.page.waitForTimeout(600);
   ok((await A.page.locator('.strip-title').innerText()).startsWith('5'), 'הכותרת מחושבת: 5 ילדים של בני דודים');
   ok((await A.page.locator(`.card[data-id="${NOA}"] .card-rel`).innerText()) === 'בת של בן דוד', 'נועה היא "בת של בן דוד"');
@@ -108,42 +108,68 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok(before !== await A.page.locator('.stage').evaluate((e) => e.style.transform), 'גלגלת מגדילה וגרירה מזיזה');
   ok((await A.page.locator('aside.panel').count()) === 0, 'גרירה לא פותחת כרטיס בטעות');
 
-  // 3. עץ חדש: מצב ריק, הוספה מהירה, תמונה, ומכשיר שני
+  // 3. עץ חדש: מספרים סיפור, העץ נבנה, משלימים פרטים, ומכשיר שני רואה
+  const STORY = 'ענת נשואה לנתן עם 3 ילדים יוהד עילאי ולוטם, גרים בהר אדר, יוהד 1.7.2007, עילאי26.10.2008 לוטם 9.7.2011, ענת בת של יהודית ועובדיה דוד, ענת אחות של אבישג ויפעת';
   await A.page.goto(BASE + '/#/open');
   await A.page.evaluate(() => { localStorage.clear(); });
   await A.page.reload();
+  ok((await A.page.locator('.guide').innerText()).includes('פתיחת עץ'), 'המדריך מוביל: קודם פותחים עץ');
   await A.page.getByLabel('שם העץ').fill('משפחת בדיקה');
   await A.page.getByRole('button', { name: 'פתיחת עץ' }).click();
-  await A.page.waitForSelector('.first');
+  await A.page.waitForSelector('.story');
   await A.page.screenshot({ path: path.join(SHOTS, 'empty-1440.png') });
-  await A.page.getByLabel('השם שלך').fill('ענת');
-  await A.page.getByRole('button', { name: 'התחלה' }).click();
-  await A.page.locator('.card').first().click();
-  await A.page.getByRole('button', { name: 'ילדים', exact: true }).click();
-  await A.page.locator('.add-form input').fill('דנה 12.3.2015, יואב 2018, נועה');
-  await A.page.locator('.add-form button[type=submit]').click();
-  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 4);
-  ok(true, 'הוספה מהירה: שלושה ילדים בשורה אחת');
+  ok((await A.page.locator('.guide').innerText()).includes('סיפור'), 'המדריך מוביל: עכשיו מספרים את הסיפור');
+  await A.page.getByLabel('סיפור המשפחה').last().fill(STORY);
+  await A.page.waitForFunction(() => document.querySelectorAll('.card').length >= 4);
+  await A.page.screenshot({ path: path.join(SHOTS, 'story-building-1440.png') });
+  ok((await A.page.locator('.card').count()) < 9, 'העץ נבנה בהדרגה מול העיניים');
+  await A.page.waitForFunction(() => document.querySelectorAll('.card[data-draft]').length === 9);
+  await A.page.waitForTimeout(600);
+  await A.page.screenshot({ path: path.join(SHOTS, 'story-1440.png') });
+  ok((await A.page.locator('.story-got li').count()) === 8 && (await A.page.locator('.story .err').count()) === 0, 'הסיפור הובן במלואו: 8 עובדות, בלי שאלות פתוחות');
+  ok(srv.trees.fam.people.length === 0, 'לפני "הוספה לעץ" שום דבר לא נשמר');
+  await A.page.locator('.story-go').click();
   await A.page.waitForFunction(() => document.querySelector('.bar-status')?.textContent === 'נשמר');
-  ok(srv.trees.fam.people.length === 4 && srv.trees.fam.people.some((p) => p.birth_date === '2015-03-12'), 'נשמר בענן, כולל תאריך הלידה');
-  const dana = srv.trees.fam.people.find((p) => p.name === 'דנה').id;
-  await A.page.locator(`.card[data-id="${dana}"]`).click();
-  ok((await A.page.locator('.panel-rel').innerText()).includes('בן/בת'), 'בלי לשון פנייה הקשר מוצג "בן/בת"');
-  await A.page.getByRole('button', { name: 'בת', exact: true }).click();
-  await A.page.waitForFunction(() => document.querySelector('.panel-rel')?.textContent === 'בשבילך: בת');
-  ok(/^בת \d+$/.test(await A.page.locator('.panel-age').innerText()), 'הגיל מחושב מתאריך הלידה: ' + await A.page.locator('.panel-age').innerText());
+  const fam = () => srv.trees.fam.people;
+  const by = (n) => fam().find((p) => p.name === n);
+  ok(fam().length === 9, 'נשמרו בענן 9 אנשים מהסיפור');
+  ok(by('יוהד').birth_date === '2007-07-01' && by('עילאי').birth_date === '2008-10-26' && by('לוטם').birth_date === '2011-07-09', 'שלושת תאריכי הלידה נקלטו');
+  ok(by('לוטם').parent_a === by('ענת').id && by('לוטם').parent_b === by('נתן').id && by('ענת').partner_id === by('נתן').id, 'ענת ונתן בני זוג, ולוטם הילדה שלהם');
+  ok(by('אבישג').parent_a === by('יהודית').id && by('ענת').parent_b === by('עובדיה דוד').id && !!by('עובדיה דוד'), 'ההורים והאחיות חוברו, כולל שם בן שתי מילים');
+  ok((by('ענת').note || '').includes('הר אדר'), 'מקום המגורים נשמר');
+  // השלמת פרטים: המדריך עובר אדם אחרי אדם
+  await A.page.waitForSelector('.fill-next');
+  ok((await A.page.locator('.panel-name').inputValue()) === 'ענת' && (await A.page.locator('.fill-next').innerText()).includes('תאריך לידה'), 'השלמות: מתחילים מענת, וכתוב מה חסר לה');
+  await A.page.screenshot({ path: path.join(SHOTS, 'fill-1440.png') });
   const png = Buffer.from((await A.page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 500; const x = c.getContext('2d'); x.fillStyle = '#c9b8a4'; x.fillRect(0, 0, 400, 500); x.fillStyle = '#6b4f3a'; x.beginPath(); x.arc(200, 210, 110, 0, 7); x.fill(); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
   await A.page.locator('.panel input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
   await A.page.waitForSelector('.panel-photo img');
   ok(srv.calls.includes('ets_set_photo'), 'התמונה הוקטנה ונשלחה לענן');
-  // מחיקה עם אישור וביטול
-  const yoav = srv.trees.fam.people.find((p) => p.name === 'יואב').id;
-  await A.page.locator(`.card[data-id="${yoav}"]`).click();
+  await A.page.locator('.fill-next .lead').click();
+  await A.page.waitForFunction(() => document.querySelector('.panel-name')?.value === 'נתן');
+  ok(true, '"הבא" עובר לאדם הבא שחסרים לו פרטים');
+  ok((await A.page.locator('.lead:visible').count()) === 1, 'כפתור בורדו אחד בלבד במסך: הצעד הבא');
+  await A.page.locator(`.card[data-id="${by('יוהד').id}"]`).click();
+  await A.page.waitForFunction(() => document.querySelector('.panel-name')?.value === 'יוהד');
+  ok((await A.page.locator('.panel-rel').innerText()).includes('בן/בת'), 'בלי לשון פנייה הקשר מוצג "בן/בת"');
+  await A.page.getByRole('button', { name: 'בן', exact: true }).click();
+  await A.page.waitForFunction(() => document.querySelector('.panel-rel')?.textContent === 'בשבילך: בן');
+  ok(/^בן \d+$/.test(await A.page.locator('.panel-age').innerText()), 'הגיל מחושב מתאריך הלידה: ' + await A.page.locator('.panel-age').innerText());
+  // הוספה מהירה ליד אדם, ומחיקה עם אישור וביטול
+  await A.page.locator(`.card[data-id="${by('אבישג').id}"]`).click();
+  await A.page.waitForFunction(() => document.querySelector('.panel-name')?.value === 'אבישג');
+  await A.page.getByRole('button', { name: 'ילדים', exact: true }).click();
+  await A.page.locator('.add-form input').fill('רון 2015, מיה');
+  await A.page.locator('.add-form button[type=submit]').click();
+  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 11);
+  ok(true, 'הוספה מהירה: שני ילדים בשורה אחת');
+  await A.page.locator(`.card[data-id="${by('יפעת').id}"]`).click();
+  await A.page.waitForFunction(() => document.querySelector('.panel-name')?.value === 'יפעת');
   A.page.once('dialog', (d) => d.accept());
   await A.page.getByRole('button', { name: 'מחיקה' }).click();
-  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 3);
+  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 10);
   await A.page.locator('.toast button').click();
-  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 4);
+  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 11);
   ok(true, 'מחיקה מבקשת אישור, ואפשר לבטל אותה');
   await A.page.waitForFunction(() => document.querySelector('.bar-status')?.textContent === 'נשמר');
 
@@ -151,17 +177,24 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   const B = await device(browser, srv, { width: 390, height: 844 }, { isMobile: true, hasTouch: true });
   await B.page.goto(BASE + '/#/join/fam12345');
   await B.page.waitForSelector('.card');
-  ok((await B.page.locator('.card').count()) === 4, 'מכשיר שני רואה את מה שנשמר במכשיר הראשון');
+  ok((await B.page.locator('.card').count()) === 11, 'מכשיר שני רואה את מה שנשמר במכשיר הראשון');
   ok(!(await B.page.url()).includes('fam12345'), 'קוד העץ נמחק משורת הכתובת');
   await B.page.waitForSelector('.card-photo img');
   ok(true, 'התמונה מגיעה גם למכשיר השני');
   ok(await noSideScroll(B.page), 'נייד: בלי גלילה אופקית בעץ');
+  await B.page.getByRole('button', { name: 'עוד סיפור' }).tap();
+  await B.page.locator('textarea.story-text').fill('אבישג נשואה לדן עם 2 ילדים נועם ושירה');
+  await B.page.waitForTimeout(2600);
+  await B.page.screenshot({ path: path.join(SHOTS, 'story-390.png') });
+  ok(await noSideScroll(B.page), 'נייד: בלי גלילה אופקית בסיפור');
+  ok((await B.page.locator('.card[data-draft]').count()) === 3, 'נייד: הסיפור מוסיף שלושה אנשים בקו מקווקו ליד אבישג הקיימת');
+  await B.page.reload(); await B.page.waitForSelector('.card');
 
   // נייד: העץ לדוגמה, כרטיס ומשחק
   await B.page.evaluate(() => { localStorage.setItem('ets.code', 'demo'); });
   await B.page.goto(BASE + '/#/tree'); await B.page.reload();
   await B.page.waitForSelector('.card');
-  await B.page.locator('.who-me select').selectOption(NETA);
+  await B.page.locator('select.who-me').selectOption(NETA);
   await B.page.waitForTimeout(700);
   await B.page.screenshot({ path: path.join(SHOTS, 'tree-390.png') });
   await B.page.locator(`.card[data-id="${NETA}"]`).tap();
@@ -178,11 +211,13 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.goto(BASE + '/#/'); await B.page.waitForTimeout(5000);
   await B.page.screenshot({ path: path.join(SHOTS, 'cover-390.png') });
 
-  // 4. משחק "מי זה" במחשב, בעץ של הבדיקה (יש בו תמונה אחת, מוסיפים שנייה)
-  const noa = srv.trees.fam.people.find((p) => p.name === 'נועה').id;
-  await A.page.locator(`.card[data-id="${noa}"]`).click();
-  await A.page.locator('.panel input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
-  await A.page.waitForSelector('.panel-photo img');
+  // 4. משחק "מי זה" במחשב: מוסיפים תמונות לשניים מהילדים
+  for (const n of ['יוהד', 'לוטם']) {
+    await A.page.locator(`.card[data-id="${by(n).id}"]`).click();
+    await A.page.waitForFunction((v) => document.querySelector('.panel-name')?.value === v, n);
+    await A.page.locator('.panel input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
+    await A.page.waitForSelector('.panel-photo img');
+  }
   await A.page.goto(BASE + '/#/who');
   await A.page.waitForSelector('.game-options');
   await A.page.locator('.opt').first().click();

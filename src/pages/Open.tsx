@@ -60,7 +60,7 @@ export function Open() {
                 <input className="field" value={name} onChange={(e) => setName(e.target.value)} placeholder="שם המשפחה או שם העץ" maxLength={60} aria-label="שם העץ" />
                 <Mic onText={setName} />
               </span>
-              <button type="submit" className="btn" disabled={!name.trim() || busy}>{busy ? 'יוצר' : 'פתיחת עץ'}</button>
+              <button type="submit" className="btn lead" disabled={!name.trim() || busy}>{busy ? 'יוצר' : 'פתיחת עץ'}</button>
               {s.code !== DEMO_CODE && <button type="button" className="press txt" onClick={() => s.enter(DEMO_CODE)}>עץ לדוגמה</button>}
               {s.code === DEMO_CODE && <a className="press txt" href="#/tree">אל העץ לדוגמה</a>}
             </div>
@@ -71,7 +71,7 @@ export function Open() {
       </section>
 
       <ol className="open-steps">
-        <li><span className="num">1</span><h2>כל ענף ממלא את עצמו</h2><p>לוחצים על אדם, בוחרים "ילדים", וכותבים שורה אחת: <span className="eg">דנה 12.3.2015, יואב 2018</span>. אפשר גם להקליט.</p></li>
+        <li><span className="num">1</span><h2>מספרים, והעץ נבנה</h2><p>מקליטים או כותבים את סיפור המשפחה: <span className="eg">דנה נשואה ליואב עם 2 ילדים נועה ואיתי</span>. האנשים מופיעים בעץ תוך כדי.</p></li>
         <li><span className="num">2</span><h2>הגיל מתעדכן לבד</h2><p>מזינים תאריך לידה פעם אחת. הגיל מחושב בכל פתיחה, וימי ההולדת הקרובים מוצגים בעץ.</p></li>
         <li><span className="num">3</span><h2>העץ עונה "מי זה בשבילי"</h2><p>בוחרים "זה אני". מתחת לכל אדם מופיע הקשר אליך, והקו ביניכם מסומן בירוק.</p></li>
         <li><span className="num">4</span><h2>"מי זה": לומדים פנים</h2><p>תמונה, ארבעה שמות, ותשובה עם הקשר המשפחתי. כך השמות נשארים בזיכרון.</p></li>
