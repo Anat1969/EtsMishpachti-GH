@@ -1,0 +1,142 @@
+/* בסיס השפה של ענת. מחליפים רק את בלוק הצבעים (שכבה ייחודית), כל השאר קבוע. */
+:root {
+  --paper: #FFFFFF;      /* רקע לבן (סעיף 2.9 ג). גוון נייר רק אם הוא חלק מה-DNA */
+  --sheet: #FFFFFF;      /* גיליון */
+  --ink: #1A1A18;        /* דיו */
+  --ink-soft: #6B6A66;
+  --ink-mute: #8A8984;
+  --rule: #E5E4E0;
+  --rule-soft: #F0EFEB;
+  --bank: #1D9E75;       /* ירוק־בנק: מה שמגיע אלייך */
+  --bank-deep: #085041;
+  --bank-wash: #E1F5EE;
+  --cut: #A32D2D;        /* אדום־ניכוי: מה שיורד */
+  --cut-wash: #FCEBEB;
+  --rust: #D85A30;
+  --ochre: #BA7517;
+  --employer: #534AB7;   /* סגול־מעסיק: מה ששמים לך בצד */
+  --employer-wash: #EEEDFE;
+  --sky: #378ADD;
+  --marker: #FFE45C;     /* מרקר תובנה */
+  --shadow-1: 0 1px 0 rgba(26, 26, 24, .06), 0 2px 6px rgba(26, 26, 24, .06);
+  --shadow-2: 0 2px 0 rgba(26, 26, 24, .08), 0 10px 24px rgba(26, 26, 24, .10);
+  --font: "IBM Plex Sans Hebrew", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", monospace;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--font); }
+body { -webkit-font-smoothing: antialiased; }
+#root { min-height: 100vh; }
+h1, h2, h3 { font-weight: 500; letter-spacing: -0.01em; }
+
+/* קריאה ויזואלית */
+strong { font-weight: 600; }
+.num { font-family: var(--mono); font-weight: 600; unicode-bidi: isolate; direction: ltr; font-variant-numeric: tabular-nums; }
+mark.insight { background: linear-gradient(transparent 45%, var(--marker) 45%, var(--marker) 92%, transparent 92%); color: inherit; padding: 0 2px; }
+.label { font-family: var(--mono); font-size: 11px; letter-spacing: .04em; color: var(--ink-mute); text-transform: uppercase; }
+
+/* כל מה שלוחצים עליו: מרובע, מוצל, מתעמק בריחוף (בלי הזזה) ושוקע בלחיצה */
+.press {
+  /* כפתור סמוי: בלי מסגרת גלויה. הצורה נקראת מהצל, מהרקע ומהשקיעה (כלל ענת, 03.11.2026) */
+  font-family: inherit; cursor: pointer; border-radius: 0; border: 1px solid transparent;
+  background: var(--sheet); color: var(--ink-soft); box-shadow: var(--shadow-1);
+  transition: transform .15s ease, box-shadow .15s ease, background .15s ease, color .15s ease;
+}
+.press:hover { box-shadow: var(--shadow-2); color: var(--ink); }
+.press:active { transform: translateY(1px); box-shadow: none; }
+.press:focus-visible { outline: 2px solid var(--bank); outline-offset: 2px; }
+.press[aria-pressed="true"], .press.is-on { background: var(--ink); color: #fff; }
+.press:disabled { opacity: .45; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn { padding: 10px 18px; font-size: 14px; font-weight: 500; }
+.chip { padding: 6px 14px; font-size: 13px; }
+.field { border-radius: 0; border: 1px solid var(--rule); padding: 10px 14px; font: inherit; font-size: 14px; background: var(--sheet); }
+.field:focus-visible { outline: 2px solid var(--bank); outline-offset: 0; }
+
+/* סרגל עליון */
+.topbar { position: sticky; top: 0; z-index: 20; background: rgba(255, 255, 255, .92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--rule); }
+.topbar-in { max-width: 960px; margin: 0 auto; padding: 0 16px; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 16px; color: var(--bank); text-decoration: none; padding: 12px 0; white-space: nowrap; }
+.brand img { width: 26px; height: 26px; display: block; }
+.tabs { display: flex; overflow-x: auto; min-width: 0; scrollbar-width: none; }
+.tabs::-webkit-scrollbar { display: none; }
+.tab { flex: 0 0 auto; padding: 16px 14px; font: inherit; font-size: 14px; border: 0; border-bottom: 2px solid transparent; background: none; color: var(--ink-soft); cursor: pointer; transition: color .15s, border-color .15s, transform .15s; }
+.tab:hover { color: var(--ink); }
+.tab:active { transform: translateY(1px); }
+.tab[aria-current="page"] { color: var(--bank); border-bottom-color: var(--bank); font-weight: 600; }
+
+/* מבנה דף */
+.page { max-width: 960px; margin: 0 auto; padding: 24px 16px 64px; }
+.crumbs { font-size: 12px; color: var(--ink-mute); margin-bottom: 4px; }
+.crumbs a { color: inherit; text-decoration: none; }
+.crumbs a:hover { color: var(--bank); }
+.page-title { font-size: 28px; margin: 4px 0 6px; }
+.page-sub { font-size: 14px; color: var(--ink-soft); margin: 0 0 24px; }
+.section-title { font-size: 15px; font-weight: 600; color: var(--ink-soft); margin: 32px 0 12px; padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.card { background: var(--sheet); border: 1px solid var(--rule); box-shadow: var(--shadow-1); padding: 16px 18px; }
+.grid-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; }
+
+/* קופסאות משמעות: בעיה באדום, פתרון בירוק, תובנה במרקר */
+.tone { border-right: 4px solid; padding: 14px 16px; background: var(--sheet); box-shadow: var(--shadow-1); }
+.tone-problem { border-color: var(--cut); background: var(--cut-wash); }
+.tone-solution { border-color: var(--bank); background: var(--bank-wash); }
+.tone-insight { border-color: #E8C400; background: #FFF9D6; }
+.tone-neutral { border-color: var(--sky); }
+.tone h4 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.tone p { margin: 0; font-size: 14px; line-height: 1.7; color: var(--ink-soft); }
+
+/* כניסה מדורגת */
+.rise { animation: rise .6s cubic-bezier(.2, .7, .2, 1) both; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (max-width: 560px) {
+  .page-title { font-size: 23px; }
+  .brand span { display: none; }
+}
+
+
+/* האפליקציה בגודל המסך (סעיף 2.9 א): סרגל + שטח עבודה, בלי גלילת דף */
+.app-shell { height: 100dvh; display: grid; grid-template-rows: auto minmax(0, 1fr); overflow: hidden; }
+.app-main { min-height: 0; display: grid; gap: clamp(8px, 1.2vw, 16px); padding: clamp(8px, 1.2vw, 16px); }
+.app-main > * { min-width: 0; min-height: 0; }
+.fill { flex: 1; min-height: 0; }            /* מפה, גרף או תלת־ממד ממלאים את מה שנשאר */
+.scroll-in { overflow: auto; min-height: 0; } /* גלילה בתוך הרכיב, לא בדף */
+/* מוקד וטור צד: מוקד רחב, פרטים בטור משלו */
+.focus-aside { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 38.2%); gap: 16px; } /* יחס זהוב: תוכן 61.8%, צד 38.2% (סעיף 2.13) */
+@media (min-width: 921px) { .focus-aside { direction: ltr; } .focus-aside > * { direction: rtl; } } /* המסגרת הגדולה משמאל, טור הצד מימין (כלל ענת, 16.11.2026) */
+.dense-row { min-height: 32px; display: flex; align-items: center; gap: 8px; border-bottom: 1px solid var(--rule-soft); }
+@media (max-width: 720px) {
+  .app-shell { height: auto; min-height: 100dvh; overflow: visible; }
+  .focus-aside { grid-template-columns: minmax(0, 1fr); }
+}
+/* כניסה: הצגת סיסמה */
+.pw { position: relative; display: flex; }
+.pw input { flex: 1; padding-inline-end: 64px; }
+.pw button { position: absolute; inset-inline-end: 4px; top: 50%; transform: translateY(-50%); }
+
+/* קומפוזיציה הרמונית (סעיף 2.13): חתך הזהב, שלישים, סולם φ, ורשת עבודה גלויה */
+:root {
+  --phi: 1.618;
+  --fs-body: clamp(15px, 0.9rem + 0.2vw, 16px);
+  --fs-h3: calc(var(--fs-body) * 1.25);          /* 20 */
+  --fs-h2: calc(var(--fs-body) * var(--phi));    /* 26 */
+  --fs-h1: calc(var(--fs-h2) * var(--phi));      /* 42 */
+}
+.golden { display: grid; grid-template-columns: 1.618fr 1fr; gap: 24px; min-height: 0; }   /* תוכן 61.8%, צד 38.2%. ב-RTL התוכן מימין */
+.golden-rev { display: grid; grid-template-columns: 1fr 1.618fr; gap: 24px; min-height: 0; }
+.thirds { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); min-height: 0; }
+.ratio-golden { aspect-ratio: 1.618 / 1; object-fit: cover; }
+.ratio-photo { aspect-ratio: 3 / 2; object-fit: cover; }
+@media (max-width: 760px) { .golden, .golden-rev { grid-template-columns: 1fr; } }
+/* רשת עבודה: ?grid=1 או body.show-grid. אפור: שלישים. צהוב: φ */
+body.show-grid::after {
+  content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 2147483647;
+  background:
+    linear-gradient(to right, transparent calc(33.333% - .5px), rgba(26,26,24,.35) 0 calc(33.333% + .5px), transparent 0 calc(66.666% - .5px), rgba(26,26,24,.35) 0 calc(66.666% + .5px), transparent 0),
+    linear-gradient(to bottom, transparent calc(33.333% - .5px), rgba(26,26,24,.35) 0 calc(33.333% + .5px), transparent 0 calc(66.666% - .5px), rgba(26,26,24,.35) 0 calc(66.666% + .5px), transparent 0),
+    linear-gradient(to right, transparent calc(38.2% - .5px), rgba(224,184,0,.8) 0 calc(38.2% + .5px), transparent 0 calc(61.8% - .5px), rgba(224,184,0,.8) 0 calc(61.8% + .5px), transparent 0);
+}
