@@ -239,6 +239,39 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await slot('עילאי').hover();
   await dropOn('עילאי', 'paste');
   ok(true, 'הדבקת תמונה כשהעכבר על אדם שומרת אותה');
+  // עריכת המבנה בעץ: הוספה, העברה בגרירה, ניתוק ומחיקה
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(500);
+  await slot('נתן').getByRole('button', { name: '+ מתחת' }).click();
+  await B.page.locator('input.card-name').fill('תמר'); await B.page.keyboard.press('Enter');
+  await slot('תמר').waitFor(); await B.page.waitForTimeout(400);
+  ok(by('תמר') && by('תמר').parent_a === by('נתן').id && by('תמר').parent_b === by('ענת').id, 'עריכה בעץ: "+ מתחת" מוסיף ילד לשני ההורים, והשם נפתח להקלדה');
+  await slot('יפעת כהן').getByRole('button', { name: '+ ליד' }).click();
+  await B.page.getByRole('menuitem', { name: 'בן או בת זוג' }).click();
+  await B.page.locator('input.card-name').fill('דני'); await B.page.keyboard.press('Enter');
+  await slot('דני').waitFor(); await B.page.waitForTimeout(400);
+  ok(by('דני').partner_id === by('יפעת כהן').id, 'עריכה בעץ: "+ ליד" מוסיף בן או בת זוג');
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
+  const drag = async (from, to) => {
+    const a = await slot(from).locator('.card-photo').boundingBox();
+    await B.page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await B.page.mouse.down();
+    if (to) { const b = await slot(to).locator('.card-photo').boundingBox(); await B.page.mouse.move(a.x + 20, a.y + 20, { steps: 3 }); await B.page.mouse.move(b.x + b.width / 2, b.y + b.height / 2, { steps: 8 }); }
+    else await B.page.mouse.move(a.x + a.width / 2 + 6, a.y - 60, { steps: 6 });
+    if (to === 'אבישג') await B.page.screenshot({ path: path.join(SHOTS, 'drag-1440.png') });
+    await B.page.mouse.up();
+  };
+  await drag('תמר', 'אבישג');
+  await B.page.getByRole('menuitem', { name: /^מתחת: ילד של אבישג/ }).click(); await B.page.waitForTimeout(500);
+  ok(by('תמר').parent_a === by('אבישג').id, 'גרירת כרטיס אל כרטיס אחר ובחירת "מתחת" מעבירה אותו להיות ילד שלו');
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
+  await drag('תמר', null);
+  await B.page.getByRole('menuitem', { name: 'לנתק מההורים' }).click(); await B.page.waitForTimeout(500);
+  ok(!by('תמר').parent_a && !by('תמר').parent_b, 'גרירה לשטח ריק מנתקת מההורים');
+  B.page.once('dialog', (d) => d.accept());
+  await slot('תמר').getByRole('button', { name: 'מחיקה' }).click(); await B.page.waitForTimeout(500);
+  ok(!by('תמר') && (await slot('תמר').count()) === 0, 'מחיקה מתוך העץ, עם אישור');
+  await B.page.locator('.toast').getByRole('button', { name: 'ביטול' }).click(); await B.page.waitForTimeout(500);
+  ok(!!by('תמר'), 'ביטול מחזיר את מי שנמחק');
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
   await B.page.screenshot({ path: path.join(SHOTS, 'edit-1440.png') });
   await B.page.getByRole('button', { name: 'תצוגה', exact: true }).click();
   await B.page.setViewportSize({ width: 390, height: 844 }); await B.page.waitForTimeout(300);
