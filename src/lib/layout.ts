@@ -2,9 +2,10 @@
 import type { Person } from './api';
 import { childrenOf, generations, indexOf } from './kin';
 
-export const CARD_W = 112;
-export const CARD_H = 152;
-export const ROW = 232;
+export const CARD_W = 128;
+export const CARD_H = 206;
+export const ROW = 286;
+const PHOTO_MID = 52; // אמצע מסגרת התמונה, שם עובר קו הזוג
 const PAIR_GAP = 6;
 const SIB_GAP = 22;
 const TREE_GAP = 64;
@@ -83,7 +84,7 @@ export function layoutTree(people: Person[]): Layout {
     const A = pos.get(p.id)!, B = pos.get(q.id)!;
     if (A.y !== B.y) continue;
     const [l, r] = A.x < B.x ? [A, B] : [B, A];
-    pairs.push({ key, a: p.id, b: q.id, x1: l.x + CARD_W, x2: r.x, y: A.y + CARD_W / 2 });
+    pairs.push({ key, a: p.id, b: q.id, x1: l.x + CARD_W, x2: r.x, y: A.y + PHOTO_MID });
   }
 
   const edges: Edge[] = [];
@@ -94,7 +95,7 @@ export function layoutTree(people: Person[]): Layout {
     const P = pars.map((id) => pos.get(id)!);
     const adjacent = P.length === 2 && P[0].y === P[1].y && Math.abs(P[0].x - P[1].x) <= CARD_W + PAIR_GAP + 1;
     const sx = adjacent ? (P[0].x + P[1].x) / 2 + CARD_W / 2 : P[0].x + CARD_W / 2;
-    const sy = adjacent ? P[0].y + CARD_W / 2 : P[0].y + CARD_H;
+    const sy = adjacent ? P[0].y + PHOTO_MID : P[0].y + CARD_H;
     const cx = c.x + CARD_W / 2;
     const midY = c.y - 34;
     edges.push({ key: `${pars.join('+')}>${p.id}`, from: pars, to: p.id, d: `M${sx},${sy}V${midY}H${cx}V${c.y}` });

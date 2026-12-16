@@ -174,7 +174,7 @@ export function App() {
         <header className="bar">
           <a className="bar-brand" href="#/" aria-label="עץ משפחתי, לכריכה">
             <img src="/icon.svg" alt="" width="22" height="22" />
-            <span>{tree?.name || 'עץ משפחתי'}</span>
+            <span>עץ משפחתי</span>
           </a>
           <nav className="bar-nav" aria-label="ניווט">
             <a href="#/open" aria-current={page === 'open' ? 'page' : undefined}>פתיחה</a>
