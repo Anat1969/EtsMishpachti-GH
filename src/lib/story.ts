@@ -23,7 +23,7 @@ export function parseDate(text: string): string | null {
 }
 export const showDate = (v: string) => { const [y, m, d] = v.split('-').map(Number); return `${d}.${m}.${y}`; };
 
-type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives' | 'job';
+type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives' | 'job' | 'grand' | 'grandOf';
 const JOB = new Set(['מקצוע', 'המקצוע', 'מקצועו', 'מקצועה', 'במקצועו', 'במקצועה', 'במקצוע']);
 interface Open { kind: Kind; subject: Person | null; gender: Gender; args: string[] }
 export interface Story { people: Person[]; changed: Person[]; added: string[]; lines: string[]; unknown: string[]; first: string | null }
@@ -35,7 +35,8 @@ const BORN = new Set(['נולד', 'נולדה', 'נולדו', 'יליד', 'יל�
 const isNum = (w: string) => /^\d+$/.test(w);
 
 /** ids שומר מזהה קבוע לכל שם, כדי שהעץ לא יקפוץ בזמן שהסיפור עוד נכתב. */
-export function parseStory(text: string, existing: Person[], ids: Map<string, string>): Story {
+/** about: אדם שעליו מספרים. משפט בלי שם, כמו "מקצוע מהנדס" או "סבא של גיל", מתייחס אליו. */
+export function parseStory(text: string, existing: Person[], ids: Map<string, string>, about?: string | null): Story {
   const byId = new Map(existing.map((p) => [p.id, { ...p }]));
   const byName = new Map<string, Person>();
   for (const p of byId.values()) if (!byName.has(p.name)) byName.set(p.name, p);
@@ -107,7 +108,7 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
     return out.slice(0, 2);
   };
 
-  let subject: Person | null = null;
+  let subject: Person | null = (about && byId.get(about)) || null;
   let couple: Person[] = [];
   const parentsFor = (who: Person | null): Person[] => {
     if (!who) return [];
@@ -146,6 +147,31 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
       if (o.gender) s.gender = o.gender;
       touch(s); others.forEach((x) => { touch(x); sibs.push([s, x]); }); subject = s;
       lines.push(`האחים והאחיות של ${s.name}: ${others.map((p) => p.name).join(', ')}`);
+    } else if (o.kind === 'grand' || o.kind === 'grandOf') {
+      // סבא או סבתא נמצאים שני דורות מעל הנכד, ולכן צריך לדעת מי ההורה שביניהם
+      const cutAt = o.args.indexOf('מצד');
+      const viaWords = cutAt >= 0 ? o.args.slice(cutAt + 1).filter((w) => w !== ',' && !FILL.has(w)).slice(0, 3) : [];
+      const names = cutAt >= 0 ? o.args.slice(0, cutAt) : o.args;
+      const others = (o.kind === 'grand' ? list(names) : pair(names)).map(get).filter((p): p is Person => !!p && p !== s);
+      if (!s || !others.length) return;
+      if (o.gender) s.gender = o.gender;
+      touch(s); subject = s;
+      const via = viaWords.length ? get(viaWords.join(' ')) : null;
+      if (o.kind === 'grandOf' && others.length === 2 && !others[0].partner_id && !others[1].partner_id) wed(others[0], others[1]);
+      for (const x of others) {
+        const [gp, gc] = o.kind === 'grand' ? [s, x] : [x, s];
+        const word = gp.gender === 'f' ? 'סבתא' : gp.gender === 'm' ? 'סבא' : 'סבא או סבתא';
+        const pars = [gc.parent_a, gc.parent_b].map((id) => (id ? byId.get(id) : undefined)).filter((p): p is Person => !!p);
+        let mid: Person | null = via ?? pars.find((p) => p.parent_a === gp.id || p.parent_b === gp.id) ?? null;
+        if (!mid) {
+          const free = pars.filter((p) => !p.parent_a && !p.parent_b);
+          if (free.length === 1) mid = free[0];
+          else { unknown.push(pars.length ? `${gp.name} ${word} של ${gc.name}: מצד מי? מוסיפים "מצד ${pars.map((p) => p.name).join('" או "מצד ')}"` : `כדי למקם את ${gp.name} מעל ${gc.name} צריך לומר מי ההורה שביניהם, למשל "${gp.name} ${word} של ${gc.name} מצד דנה"`); continue; }
+        }
+        if (mid.id === gp.id || mid.id === gc.id) continue;
+        setParents(gc, [mid]); setParents(mid, [gp]); touch(gp);
+        lines.push(`${gp.name}: ${word} של ${gc.name}, דרך ${mid.name}`);
+      }
     } else if (o.kind === 'job') {
       const words: string[] = [];
       for (const w of o.args) { if (w === ',' || known(w) || words.length >= 4) break; if (!FILL.has(w) || words.length) words.push(w); }
@@ -180,6 +206,8 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
   const close = () => { if (open) { open.args.push(...buf); run(open); } else if (buf.filter((w) => w !== ',' && !FILL.has(w)).length > 1) unknown.push(buf.filter((w) => w !== ',').join(' ')); open = null; buf = []; };
   /** מי הנושא: הסיומת הארוכה ביותר של המילים שקדמו שהיא שם מוכר, ואחרת המילה האחרונה. */
   const takeSubject = (): Person | null => {
+    // פסיק אחרי משפט פתוח סוגר אותו: מה שבא אחריו בלי שם מתייחס לאותו אדם
+    if (open && buf[buf.length - 1] === ',') return subject;
     const words = buf.filter((w) => w !== ',');
     if (!words.length) return subject;
     for (let n = Math.min(3, words.length); n >= 1; n--) {
@@ -218,6 +246,8 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
     if ((w === 'נשואה' || w === 'נשוי') && next.startsWith('ל')) { start('married', w === 'נשואה' ? 'f' : 'm', true); continue; }
     if (['בת', 'בן', 'הבת', 'הבן', 'בתם', 'בנם'].includes(w) && next === 'של') { start('childOf', w.includes('בת') ? 'f' : 'm', true); i++; continue; }
     if (['אחות', 'אח', 'אחותה', 'אחיה', 'אחיו', 'אחותו'].includes(w) && next === 'של') { start('sibling', w.startsWith('אחות') ? 'f' : 'm', true); i++; continue; }
+    if (['סבא', 'סבתא', 'סב'].includes(w) && next === 'של') { start('grand', w === 'סבתא' ? 'f' : 'm', true); i++; continue; }
+    if (['נכד', 'נכדה', 'הנכד', 'הנכדה'].includes(w) && next === 'של') { start('grandOf', w.endsWith('ה') ? 'f' : 'm', true); i++; continue; }
     if (['אמא', 'אימא', 'אבא'].includes(w) && next === 'של') { start('kidsOf', w === 'אבא' ? 'm' : 'f', true); i++; continue; }
     if (KIDS.has(w)) {
       dropFill(FILL);
@@ -270,7 +300,7 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
 
 /** מה חסר לאדם כדי שהעץ יהיה שימושי. */
 export type Miss = 'gender' | 'birth' | 'job' | 'photo';
-export const MISS_HE: Record<Miss, string> = { gender: 'לשון פנייה', birth: 'תאריך לידה', job: 'מקצוע', photo: 'תמונה' };
+export const MISS_HE: Record<Miss, string> = { gender: 'לשון פנייה', birth: 'תאריך לידה', job: 'עיסוק', photo: 'תמונה' };
 export function missing(p: Person): Miss[] {
   const out: Miss[] = [];
   if (!p.gender) out.push('gender');
