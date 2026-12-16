@@ -182,11 +182,17 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.waitForSelector('.card-photo img');
   ok(true, 'התמונה מגיעה גם למכשיר השני');
   ok(await noSideScroll(B.page), 'נייד: בלי גלילה אופקית בעץ');
-  await B.page.getByRole('button', { name: 'עוד סיפור' }).tap();
-  await B.page.locator('textarea.story-text').fill('אבישג נשואה לדן עם 2 ילדים נועם ושירה');
+  ok(await B.page.locator('.tell').isVisible(), 'נייד: כפתור הסיפור הגדול מוצג בעץ');
+  await B.page.screenshot({ path: path.join(SHOTS, 'tell-390.png') });
+  await B.page.setViewportSize({ width: 1440, height: 900 }); await B.page.waitForTimeout(500);
+  await B.page.screenshot({ path: path.join(SHOTS, 'tell-1440.png') });
+  await B.page.setViewportSize({ width: 390, height: 844 }); await B.page.waitForTimeout(300);
+  await B.page.locator('.tell').tap();
+  await B.page.locator('textarea.story-text').fill('אבישג נשואה לדן עם 2 ילדים נועם ושירה, אבישג מקצוע רופאה');
   await B.page.waitForTimeout(2600);
   await B.page.screenshot({ path: path.join(SHOTS, 'story-390.png') });
   ok(await noSideScroll(B.page), 'נייד: בלי גלילה אופקית בסיפור');
+  ok((await B.page.locator('.story-got').innerText()).includes('אבישג: מקצוע, רופאה'), 'הסיפור משלים מקצוע לאדם שכבר בעץ');
   ok((await B.page.locator('.card[data-draft]').count()) === 3, 'נייד: הסיפור מוסיף שלושה אנשים בקו מקווקו ליד אבישג הקיימת');
   await B.page.reload(); await B.page.waitForSelector('.card');
 

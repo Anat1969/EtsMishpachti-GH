@@ -61,6 +61,14 @@ ai-menu:not(:defined) { display: none; }
 .fill-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--lead-wash); border-inline-start: 4px solid var(--lead); font-size: 14px; font-weight: 400; }
 .card[data-draft] { box-shadow: none; outline: 2px dashed #8A8984; outline-offset: -2px; animation: pop .35s ease-out; }
 @keyframes pop { from { opacity: 0; transform: scale(.7); } }
+.guide-btn { background: #fff; color: var(--lead); font-weight: 600; box-shadow: var(--shadow-1); }
+.guide-btn:hover:not(:disabled) { box-shadow: var(--shadow-2); }
+.tell { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 6; border: 0; cursor: pointer; display: flex; align-items: center; gap: 14px; padding: 12px 26px; background: var(--lead); color: #fff; box-shadow: var(--shadow-2); font-family: var(--body); text-align: start; }
+.tell:hover { background: #5E1229; }
+.tell svg { width: 30px; height: 30px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.tell span { display: grid; gap: 1px; }
+.tell b { font-size: 21px; font-weight: 600; line-height: 1.2; }
+.tell small { font-size: 13.5px; font-weight: 300; opacity: .92; }
 .canvas-hint { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: var(--ink-mute); font-size: 20px; pointer-events: none; }
 .story h2 { font-size: 26px; }
 .story-lead { margin: 0; font-size: 16px; }
@@ -243,6 +251,8 @@ ai-menu:not(:defined) { display: none; }
   .rail { flex-direction: row; top: 8px; inset-inline-start: 8px; }
   .rail .sq { width: 36px; }
   .tools { bottom: 8px; inset-inline-start: 8px; }
+  .tell { top: auto; bottom: 56px; left: 8px; right: 8px; transform: none; justify-content: center; padding: 10px 14px; }
+  .tell b { font-size: 19px; }
   .bdays { display: none; }
   .open, .game, .cover-fallback, .bst, .pagemap { grid-template-columns: minmax(0, 1fr); }
   .bst, .pagemap { gap: 8px; }
