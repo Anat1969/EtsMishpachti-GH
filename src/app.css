@@ -4,6 +4,8 @@
   --route: #1D9E75;
   --route-wash: #E1F5EE;
   --feast: #BA7517;
+  --lead: #7B1E3A;      /* בורדו־מדריך: רק הצעד הבא */
+  --lead-wash: #F7ECEF;
   --body: "Assistant", "IBM Plex Sans Hebrew", system-ui, sans-serif;
   --head: "IBM Plex Sans Hebrew", "Assistant", system-ui, sans-serif;
   --bar-h: 52px;
@@ -19,7 +21,7 @@ button { font-family: inherit; }
 svg { direction: ltr; }
 button svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: square; }
 
-.shell { height: 100dvh; display: grid; grid-template-rows: var(--bar-h) minmax(0, 1fr); }
+.shell { height: 100dvh; display: grid; grid-template-rows: var(--bar-h) auto minmax(0, 1fr); }
 .bar { display: flex; align-items: center; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--rule); background: #fff; z-index: 30; min-width: 0; }
 .bar-brand { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; font-family: var(--head); font-weight: 500; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .bar-nav { display: flex; gap: 4px; flex: 1; min-width: 0; }
@@ -43,8 +45,32 @@ ai-menu:not(:defined) { display: none; }
 .press.sq { width: 36px; height: 36px; padding: 0; }
 .press.txt { padding: 8px 14px; font-size: 14px; }
 .press.danger:hover:not(:disabled) { color: var(--cut); }
-.btn { background: #33332f; color: #fff; padding: 9px 18px; font-size: 15px; font-weight: 400; box-shadow: var(--shadow-1); white-space: nowrap; }
-.btn:hover:not(:disabled) { background: #000; box-shadow: var(--shadow-2); }
+.btn { background: var(--rule-soft); color: var(--ink); padding: 9px 18px; font-size: 15px; font-weight: 400; box-shadow: var(--shadow-1); white-space: nowrap; }
+.btn:hover:not(:disabled) { background: #E6E5E0; box-shadow: var(--shadow-2); }
+/* המדריך: בורדו מסמן תמיד את הצעד הבא, ושום דבר אחר לא צבוע בו */
+.btn.lead { background: var(--lead); color: #fff; font-weight: 600; }
+.btn.lead:hover:not(:disabled) { background: #5E1229; }
+.guide { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 8px 16px; background: var(--lead-wash); border-inline-start: 6px solid var(--lead); border-bottom: 1px solid var(--rule); min-width: 0; }
+.guide-step { font-family: var(--head); font-size: 12px; font-weight: 600; color: var(--lead); white-space: nowrap; }
+.guide-text { font-size: 16px; font-weight: 400; color: var(--ink); flex: 1 1 240px; min-width: 0; }
+.guide-act { display: flex; gap: 8px; align-items: center; }
+.lead-field { width: auto; border-color: var(--lead); border-width: 2px; padding: 6px 10px; }
+[data-missing] > dt { color: var(--lead); font-weight: 600; }
+[data-missing] > dt::after { content: " · חסר"; }
+.panel-photo[data-missing] { box-shadow: 0 0 0 2px var(--lead); }
+.fill-next { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; background: var(--lead-wash); border-inline-start: 4px solid var(--lead); font-size: 14px; font-weight: 400; }
+.card[data-draft] { box-shadow: none; outline: 2px dashed #8A8984; outline-offset: -2px; animation: pop .35s ease-out; }
+@keyframes pop { from { opacity: 0; transform: scale(.7); } }
+.canvas-hint { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; color: var(--ink-mute); font-size: 20px; pointer-events: none; }
+.story h2 { font-size: 26px; }
+.story-lead { margin: 0; font-size: 16px; }
+.story-text { min-height: 150px; flex: 1 1 150px; resize: vertical; font-size: 17px; line-height: 1.5; }
+.mic.mic-big { width: 100%; height: 52px; grid-auto-flow: column; justify-content: center; gap: 10px; background: var(--lead); color: #fff; font-family: var(--body); font-size: 17px; font-weight: 600; }
+.mic.mic-big:hover { color: #fff; background: #5E1229; }
+.mic.mic-big svg { width: 22px; height: 22px; }
+.story-got ol { margin: 4px 0 0; padding-inline-start: 20px; font-size: 14.5px; font-weight: 400; display: grid; gap: 2px; }
+.story-how { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.story-go { padding: 12px 18px; font-size: 17px; }
 .chip { background: var(--rule-soft); color: var(--ink-soft); padding: 4px 10px; font-size: 14px; box-shadow: var(--shadow-1); }
 .chip:hover:not(:disabled) { box-shadow: var(--shadow-2); color: var(--ink); }
 .chip[aria-pressed="true"] { background: #33332f; color: #fff; }
@@ -200,6 +226,10 @@ ai-menu:not(:defined) { display: none; }
 /* ---------- נייד ---------- */
 @media (max-width: 760px) {
   .bar { gap: 8px; padding: 0 10px; }
+  .guide { padding: 6px 10px; gap: 6px 10px; }
+  .guide-text { font-size: 14.5px; flex-basis: 100%; }
+  .story-text { min-height: 96px; }
+  .story-go { position: sticky; bottom: 0; z-index: 2; }
   .bar-brand span { display: none; }
   .bar-nav a { padding: 6px 9px; }
   .tree.has-panel { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) minmax(0, 54%); }

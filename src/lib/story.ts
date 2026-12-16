@@ -1,0 +1,257 @@
+// סיפור המשפחה הופך לעץ. ההבנה נעשית כאן, בדפדפן: שמות ותאריכים של ילדים לא נשלחים לשום מודל.
+// הסיפור יכול להגיע מהקלטה, בלי פסיקים, ולכן הפירוק נשען על מילות קשר ולא על פיסוק.
+import { blank, newId, type Gender, type Person } from './api';
+
+const MONTHS = ['ינואר', 'פברואר', 'מרץ', 'אפריל', 'מאי', 'יוני', 'יולי', 'אוגוסט', 'ספטמבר', 'אוקטובר', 'נובמבר', 'דצמבר'];
+const iso = (y: number, m: number, d: number) => {
+  const today = new Date().toISOString().slice(0, 10);
+  if (m < 1 || m > 12 || d < 1 || d > 31 || y < 1850) return null;
+  const v = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  return v <= today ? v : null;
+};
+const year4 = (y: string) => (y.length === 2 ? Number((Number(y) > 30 ? '19' : '20') + y) : Number(y));
+const DATE_RES: [RegExp, (m: RegExpMatchArray) => string | null][] = [
+  [/(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{4}|\d{2})(?!\d)/, (m) => iso(year4(m[3]), Number(m[2]), Number(m[1]))],
+  [new RegExp(`(\\d{1,2})\\s+(?:ב|ל)?-?(${MONTHS.join('|')})\\s+(\\d{4})`), (m) => iso(Number(m[3]), MONTHS.indexOf(m[2]) + 1, Number(m[1]))],
+  [new RegExp(`(?:ב|ל)?-?(${MONTHS.join('|')})\\s+(\\d{4})`), (m) => iso(Number(m[2]), MONTHS.indexOf(m[1]) + 1, 1)],
+  [/(?<!\d)((?:19|20)\d{2})(?!\d)/, (m) => iso(Number(m[1]), 1, 1)],
+];
+/** תאריך מהקלדה או מהקלטה: "1.7.2007", "1 ביולי 2007", "2007". */
+export function parseDate(text: string): string | null {
+  for (const [re, f] of DATE_RES) { const m = text.match(re); if (m) return f(m); }
+  return null;
+}
+export const showDate = (v: string) => { const [y, m, d] = v.split('-').map(Number); return `${d}.${m}.${y}`; };
+
+type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives';
+interface Open { kind: Kind; subject: Person | null; gender: Gender; args: string[] }
+export interface Story { people: Person[]; changed: Person[]; added: string[]; lines: string[]; unknown: string[]; first: string | null }
+
+const FILL = new Set(['עם', 'יש', 'להם', 'לה', 'לו', 'ולהם', 'והם', 'ויש', 'שלהם', 'שלה', 'שלו', 'הם', 'היא', 'הוא', 'גם', 'את', 'ו', 'שני', 'שתי', 'שלושה', 'שלוש', 'ארבעה', 'ארבע', 'חמישה', 'חמש', 'שישה', 'שש', 'שבעה', 'שבע', 'שמונה', 'תשעה', 'תשע', 'עשרה', 'עשר', ':']);
+const KIDS = new Set(['ילדים', 'ילדות', 'בנים', 'בנות', 'הילדים', 'הילדות', 'ילד', 'ילדה']);
+const LIVES = new Set(['גרים', 'גר', 'גרה', 'גרות', 'מתגוררים', 'מתגורר', 'מתגוררת']);
+const BORN = new Set(['נולד', 'נולדה', 'נולדו', 'יליד', 'ילידת', 'ב', 'בתאריך']);
+const isNum = (w: string) => /^\d+$/.test(w);
+
+/** ids שומר מזהה קבוע לכל שם, כדי שהעץ לא יקפוץ בזמן שהסיפור עוד נכתב. */
+export function parseStory(text: string, existing: Person[], ids: Map<string, string>): Story {
+  const byId = new Map(existing.map((p) => [p.id, { ...p }]));
+  const byName = new Map<string, Person>();
+  for (const p of byId.values()) if (!byName.has(p.name)) byName.set(p.name, p);
+  const touched = new Set<string>();
+  const added: string[] = [];
+  const lines: string[] = [];
+  const unknown: string[] = [];
+  const sibs: [Person, Person][] = [];
+  let first: string | null = null;
+
+  const get = (raw: string): Person | null => {
+    const name = raw.replace(/\s+/g, ' ').trim().slice(0, 60);
+    if (!name || isNum(name)) return null;
+    let p = byName.get(name);
+    if (!p) {
+      if (!ids.has(name)) ids.set(name, newId());
+      p = blank({ name, id: ids.get(name)! });
+      byId.set(p.id, p); byName.set(name, p); added.push(p.id);
+    }
+    return p;
+  };
+  const touch = (p: Person) => { touched.add(p.id); };
+  const wed = (a: Person, b: Person) => {
+    if (a.id === b.id) return;
+    a.partner_id = b.id; b.partner_id = a.id; touch(a); touch(b);
+  };
+  const setParents = (c: Person, ps: Person[]) => {
+    for (const par of ps) {
+      if (par.id === c.id || c.parent_a === par.id || c.parent_b === par.id) continue;
+      if (!c.parent_a) c.parent_a = par.id; else if (!c.parent_b) c.parent_b = par.id;
+    }
+    touch(c);
+  };
+  const known = (name: string) => byName.has(name);
+  const unV = (w: string, i: number) => (i > 0 && w.length > 2 && w.startsWith('ו') && !known(w) ? w.slice(1) : w);
+
+  /** רשימת ילדים או אחים. בלי פסיקים כל מילה היא שם, ועם פסיקים שם יכול להיות בן שתי מילים. */
+  const list = (raw: string[]): string[] => {
+    const args = [...raw];
+    while (args[0] === ',') args.shift();
+    while (args[args.length - 1] === ',') args.pop(); // פסיק בסוף שייך למשפט הבא, לא לרשימה
+    const words = args.filter((w) => !FILL.has(w) && !isNum(w));
+    if (!args.includes(',')) {
+      const out: string[] = [];
+      for (let i = 0; i < words.length; i++) {
+        const two = i + 1 < words.length ? `${unV(words[i], i)} ${words[i + 1]}` : '';
+        if (two && known(two)) { out.push(two); i++; } else out.push(unV(words[i], i));
+      }
+      return out;
+    }
+    const out: string[] = [];
+    let cur: string[] = [];
+    words.forEach((w, i) => {
+      const split = w === ',' || (i > 0 && w.startsWith('ו') && w.length > 2 && !known(w));
+      if (split) { if (cur.length) out.push(cur.join(' ')); cur = w === ',' ? [] : [w.slice(1)]; } else cur.push(w);
+    });
+    if (cur.length) out.push(cur.join(' '));
+    return out;
+  };
+  /** שני הורים לכל היותר, מופרדים ב"ו". שם יכול להיות בן שתי מילים: "יהודית ועובדיה דוד". */
+  const pair = (args: string[]): string[] => {
+    const out: string[] = [];
+    let cur: string[] = [];
+    args.filter((w) => !FILL.has(w)).forEach((w, i) => {
+      const split = w === ',' || (i > 0 && w.startsWith('ו') && w.length > 2 && !known(w));
+      if (split && out.length < 1) { if (cur.length) out.push(cur.join(' ')); cur = w === ',' ? [] : [w.slice(1)]; } else if (w !== ',') cur.push(w);
+    });
+    if (cur.length) out.push(cur.slice(0, 3).join(' '));
+    return out.slice(0, 2);
+  };
+
+  let subject: Person | null = null;
+  let couple: Person[] = [];
+  const parentsFor = (who: Person | null): Person[] => {
+    if (!who) return [];
+    const partner = who.partner_id ? byId.get(who.partner_id) : undefined;
+    return partner ? [who, partner] : [who];
+  };
+
+  const run = (o: Open) => {
+    const s = o.subject;
+    if (o.kind === 'married') {
+      const words = o.args.filter((w) => w !== ',').slice(0, 3);
+      if (!s || !words.length) return;
+      words[0] = words[0].replace(/^ל-?/, '');
+      const p = get(words.join(' '));
+      if (!p) return;
+      if (o.gender) s.gender = o.gender;
+      wed(s, p); couple = [s, p]; subject = s;
+      lines.push(`${s.name} ו${p.name} בני זוג`);
+    } else if (o.kind === 'kids' || o.kind === 'kidsOf') {
+      const ps = o.kind === 'kids' ? (couple.length ? couple : parentsFor(subject)) : parentsFor(s);
+      const kids = list(o.args).map(get).filter((k): k is Person => !!k && !ps.includes(k));
+      if (!ps.length) { if (kids.length) unknown.push(`של מי הילדים ${kids.map((k) => k.name).join(', ')}?`); return; }
+      if (o.kind === 'kidsOf' && s && o.gender) { s.gender = o.gender; touch(s); }
+      kids.forEach((k) => setParents(k, ps));
+      if (kids.length) lines.push(`הילדים של ${ps.map((p) => p.name).join(' ו')}: ${kids.map((k) => k.name).join(', ')}`);
+    } else if (o.kind === 'childOf') {
+      const ps = pair(o.args).map(get).filter((p): p is Person => !!p);
+      if (!s || !ps.length) return;
+      if (o.gender) s.gender = o.gender;
+      if (ps.length === 2 && !ps[0].partner_id && !ps[1].partner_id) wed(ps[0], ps[1]);
+      ps.forEach(touch); setParents(s, ps); subject = s;
+      lines.push(`ההורים של ${s.name}: ${ps.map((p) => p.name).join(' ו')}`);
+    } else if (o.kind === 'sibling') {
+      const others = list(o.args).map(get).filter((p): p is Person => !!p && p !== s);
+      if (!s || !others.length) return;
+      if (o.gender) s.gender = o.gender;
+      touch(s); others.forEach((x) => { touch(x); sibs.push([s, x]); }); subject = s;
+      lines.push(`האחים והאחיות של ${s.name}: ${others.map((p) => p.name).join(', ')}`);
+    } else if (o.kind === 'lives') {
+      const words: string[] = [];
+      for (const w of o.args) { if (w === ',' || (words.length && known(w))) break; words.push(w); }
+      const place = words.join(' ').replace(/^ב-?/, '').trim();
+      const who = couple.length ? couple : subject ? [subject] : [];
+      if (!place || !who.length) return;
+      who.forEach((p) => { if (!p.note) { p.note = `${who.length > 1 ? 'גרים' : 'מקום מגורים:'} ${who.length > 1 ? 'ב' : ''}${place}`; touch(p); } });
+      lines.push(`${who.map((p) => p.name).join(' ו')}: ${who.length > 1 ? 'גרים ב' : 'מקום מגורים, '}${place}`);
+    }
+  };
+
+  // תאריכים יוצאים קודם, כדי שנקודה בתוך תאריך לא תיחשב סוף משפט
+  const dates: string[] = [];
+  let src = ' ' + text.replace(/["״׳']/g, '').replace(/([א-ת])(\d)/g, '$1 $2') + ' ';
+  src = src.replace(/(נולדה?|ילידת?)\s+ב?-?(?=(?:19|20)\d{2})/g, '');
+  for (const [re, f] of DATE_RES) {
+    const g = new RegExp(re.source, 'g');
+    src = src.replace(g, (...m) => { const v = f(m as unknown as RegExpMatchArray); if (!v) return m[0]; dates.push(v); return ` §${dates.length - 1} `; });
+  }
+  const tok = src.replace(/(^|\s)([לבו])-(?=[א-ת])/g, '$1$2').replace(/[;\n.!?]+/g, ' . ').replace(/[,،:]/g, ' , ').split(/\s+/).filter(Boolean);
+
+  let open: Open | null = null;
+  let buf: string[] = [];
+  const close = () => { if (open) { open.args.push(...buf); run(open); } else if (buf.filter((w) => w !== ',' && !FILL.has(w)).length > 1) unknown.push(buf.filter((w) => w !== ',').join(' ')); open = null; buf = []; };
+  /** מי הנושא: הסיומת הארוכה ביותר של המילים שקדמו שהיא שם מוכר, ואחרת המילה האחרונה. */
+  const takeSubject = (): Person | null => {
+    const words = buf.filter((w) => w !== ',');
+    if (!words.length) return subject;
+    for (let n = Math.min(3, words.length); n >= 1; n--) {
+      const name = words.slice(-n).join(' ');
+      if (known(name)) { cut(n); return byName.get(name)!; }
+    }
+    const last = unV(words[words.length - 1], words.length - 1);
+    cut(1);
+    return FILL.has(last) ? subject : get(last);
+  };
+  const cut = (n: number) => { let left = n; while (left && buf.length) { if (buf.pop() !== ',') left--; } while (buf[buf.length - 1] === ',') buf.pop(); };
+  const dropFill = (set: Set<string>) => { while (buf.length && (set.has(buf[buf.length - 1]) || isNum(buf[buf.length - 1]))) buf.pop(); };
+  const start = (kind: Kind, gender: Gender, needsSubject: boolean) => {
+    const s = needsSubject ? takeSubject() : subject;
+    close();
+    if (s && !first) first = s.id;
+    if (needsSubject && s) subject = s;
+    open = { kind, subject: s, gender, args: [] };
+  };
+
+  for (let i = 0; i < tok.length; i++) {
+    const w = tok[i], next = tok[i + 1] ?? '';
+    if (w === '.') { close(); continue; }
+    if (w.startsWith('§')) {
+      dropFill(BORN);
+      const words = buf.filter((x) => x !== ',');
+      let who: Person | null = null;
+      for (let n = Math.min(3, words.length); n >= 1 && !who; n--) { const name = words.slice(-n).join(' '); if (known(name)) who = byName.get(name)!; }
+      if (!who && words.length) who = get(unV(words[words.length - 1], words.length - 1));
+      who ??= subject;
+      if (who) { who.birth_date = dates[Number(w.slice(1))]; touch(who); lines.push(`${who.name}: תאריך לידה ${showDate(who.birth_date)}`); if (!first) first = who.id; }
+      continue;
+    }
+    if ((w === 'נשואה' || w === 'נשוי') && next.startsWith('ל')) { start('married', w === 'נשואה' ? 'f' : 'm', true); continue; }
+    if (['בת', 'בן', 'הבת', 'הבן', 'בתם', 'בנם'].includes(w) && next === 'של') { start('childOf', w.includes('בת') ? 'f' : 'm', true); i++; continue; }
+    if (['אחות', 'אח', 'אחותה', 'אחיה', 'אחיו', 'אחותו'].includes(w) && next === 'של') { start('sibling', w.startsWith('אחות') ? 'f' : 'm', true); i++; continue; }
+    if (['אמא', 'אימא', 'אבא'].includes(w) && next === 'של') { start('kidsOf', w === 'אבא' ? 'm' : 'f', true); i++; continue; }
+    if (KIDS.has(w)) {
+      dropFill(FILL);
+      if (next === 'של') {
+        close();
+        const name = tok[i + 2] ?? '';
+        const two = `${name} ${tok[i + 3] ?? ''}`;
+        const s = known(two) ? byName.get(two)! : get(name);
+        i += known(two) ? 3 : 2;
+        open = { kind: 'kidsOf', subject: s, gender: null, args: [] };
+        if (s) subject = s;
+      } else start('kids', null, false);
+      continue;
+    }
+    if (LIVES.has(w) && next.startsWith('ב')) { start('lives', null, false); continue; }
+    buf.push(w);
+  }
+  close();
+
+  // אחים חולקים הורים: מי שחסרים לו הורים מקבל אותם מהאח או מהאחות
+  for (let round = 0; round < 3; round++) {
+    for (const [a, b] of sibs) {
+      const from = a.parent_a ? a : b.parent_a ? b : null;
+      if (!from) continue;
+      const to = from === a ? b : a;
+      setParents(to, [from.parent_a, from.parent_b].map((id) => (id ? byId.get(id) : undefined)).filter((p): p is Person => !!p));
+    }
+  }
+  for (const [a, b] of sibs) if (!a.parent_a && !b.parent_a) unknown.push(`כדי לחבר את ${a.name} ו${b.name} כאחים, צריך לומר מי ההורים`);
+  // ילד שרשום לו הורה אחד מקבל גם את בן או בת הזוג של ההורה
+  for (const id of touched) {
+    const c = byId.get(id)!;
+    const par = c.parent_a ? byId.get(c.parent_a) : undefined;
+    if (par?.partner_id && !c.parent_b && par.partner_id !== c.id) c.parent_b = par.partner_id;
+  }
+
+  const people = [...byId.values()];
+  return { people, changed: people.filter((p) => touched.has(p.id) || added.includes(p.id)), added, lines, unknown: [...new Set(unknown)], first };
+}
+
+/** מה חסר לאדם כדי שהעץ יהיה שימושי. */
+export function missing(p: Person): ('gender' | 'birth' | 'photo')[] {
+  const out: ('gender' | 'birth' | 'photo')[] = [];
+  if (!p.gender) out.push('gender');
+  if (!p.birth_date) out.push('birth');
+  if (!p.has_photo) out.push('photo');
+  return out;
+}
