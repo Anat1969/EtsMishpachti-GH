@@ -52,6 +52,10 @@ export function Tree() {
   const [ed, setEd] = useState<{ id: string; f: 'name' | 'birth' | 'job' } | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
   const [note, setNote] = useState('');
+  const editRef = useRef(false); editRef.current = editOn && !s.readOnly && !storyOn;
+  const ghost = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ x: number; y: number; title: string; items: { label: string; run: () => void }[] } | null>(null);
+  const dropCb = useRef<(from: string, to: string | null, x: number, y: number) => void>(() => {});
   const fileIn = useRef<HTMLInputElement>(null);
   const photoFor = useRef<string | null>(null);
   const hover = useRef<string | null>(null);
@@ -155,6 +159,8 @@ export function Tree() {
     if (!w) return;
     const pts = new Map<number, { x: number; y: number }>();
     let moved = 0;
+    let card: string | null = null, cardName = '', over: string | null = null;
+    const mark = (id: string | null) => { w.querySelectorAll('[data-over]').forEach((x) => x.removeAttribute('data-over')); if (id) w.querySelector(`.card-slot[data-pid="${id}"]`)?.setAttribute('data-over', ''); };
     const zoomAt = (cx: number, cy: number, f: number) => {
       const v = view.current, r = w.getBoundingClientRect();
       const k = clamp(v.k * f, 0.12, 2.5), px = cx - r.left, py = cy - r.top;
@@ -162,7 +168,11 @@ export function Tree() {
       apply();
     };
     const down = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('.panel, .rail, .tools, .strip, .toast, input')) return;
+      const t = e.target as HTMLElement;
+      if (t.closest('.panel, .rail, .tools, .strip, .toast, .menu, .card-acts, input')) return;
+      // במצב עריכה גרירה שמתחילה על כרטיס מזיזה את הכרטיס, ולא את המסך
+      const slot = editRef.current && !t.closest('.card-tell') ? t.closest<HTMLElement>('.card-slot[data-can]') : null;
+      card = slot?.dataset.pid ?? null; cardName = slot?.querySelector('.card-name')?.textContent ?? ''; over = null;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved = 0; dragged.current = false;
     };
@@ -174,6 +184,16 @@ export function Tree() {
         const d0 = Math.hypot(prev.x - other.x, prev.y - other.y), d1 = Math.hypot(e.clientX - other.x, e.clientY - other.y);
         if (d0 > 0) zoomAt((e.clientX + other.x) / 2, (e.clientY + other.y) / 2, d1 / d0);
         dragged.current = true;
+      } else if (card) {
+        moved += Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y);
+        if (moved > 6) {
+          dragged.current = true;
+          const g = ghost.current;
+          if (g) { g.style.display = 'block'; g.textContent = cardName; g.style.transform = `translate(${e.clientX + 12}px,${e.clientY + 12}px)`; }
+          const id = (document.elementFromPoint(e.clientX, e.clientY)?.closest('.card-slot[data-can]') as HTMLElement | null)?.dataset.pid ?? null;
+          const next = id && id !== card ? id : null;
+          if (next !== over) { over = next; mark(over); }
+        }
       } else {
         moved += Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y);
         if (moved > 6) {
@@ -184,7 +204,15 @@ export function Tree() {
       }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
     };
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId); };
+    const up = (e: PointerEvent) => {
+      pts.delete(e.pointerId);
+      if (card && dragged.current) {
+        if (ghost.current) ghost.current.style.display = 'none';
+        mark(null);
+        if (e.type === 'pointerup') dropCb.current(card, over, e.clientX, e.clientY);
+      }
+      card = null; over = null;
+    };
     const wheel = (e: WheelEvent) => {
       if ((e.target as HTMLElement).closest('.panel')) return;
       e.preventDefault();
@@ -231,6 +259,59 @@ export function Tree() {
     addEventListener('paste', paste);
     return () => removeEventListener('paste', paste);
   }, [s.readOnly, putPhoto]);
+  // עריכת המבנה בעץ עצמו: הוספה ליד כרטיס, מחיקה, והעברת כרטיס בגרירה
+  const isUnder = (x: string, top: string) => { const seen = new Set<string>(); const q = [top]; while (q.length) { const id = q.pop()!; if (id === x) return true; if (seen.has(id)) continue; seen.add(id); for (const k of childrenOf(id, base)) q.push(k.id); } return false; };
+  const addNear = (p: Person, kind: 'parent' | 'child' | 'partner' | 'sibling') => {
+    let q: Person;
+    if (kind === 'child') { q = blank({ name: 'חדש', parent_a: p.id, parent_b: p.partner_id }); s.saveMany([q]); }
+    else if (kind === 'sibling') {
+      if (!p.parent_a && !p.parent_b) { setNote(`כדי להוסיף אח או אחות ל${p.name} צריך קודם הורה. לוחצים "+ מעל", ואז שוב "+ ליד".`); return; }
+      q = blank({ name: 'חדש', parent_a: p.parent_a, parent_b: p.parent_b }); s.saveMany([q]);
+    } else if (kind === 'partner') {
+      if (p.partner_id) { setNote(`ל${p.name} כבר יש בן או בת זוג בעץ.`); return; }
+      q = blank({ name: 'חדש', partner_id: p.id });
+      s.saveMany([q, ...childrenOf(p.id, base).filter((k) => !k.parent_a || !k.parent_b).map((k) => (k.parent_a === p.id ? { ...k, parent_b: q.id } : { ...k, parent_a: q.id }))]);
+    } else {
+      if (p.parent_a && p.parent_b) { setNote(`ל${p.name} כבר רשומים שני הורים.`); return; }
+      const other = base.find((x) => x.id === (p.parent_a ?? p.parent_b));
+      q = blank({ name: 'חדש', partner_id: other && !other.partner_id ? other.id : null });
+      const link = (k: Person) => (k.parent_a ? { ...k, parent_b: q.id } : { ...k, parent_a: q.id });
+      const sibs = other ? childrenOf(other.id, base).filter((k) => k.id !== p.id && (!k.parent_a || !k.parent_b)) : [];
+      s.saveMany([q, link(p), ...sibs.map(link)]);
+    }
+    setEd({ id: q.id, f: 'name' }); // השם נפתח מיד להקלדה
+  };
+  const del = (p: Person) => {
+    if (!confirm(`למחוק את ${p.name} מהעץ? אפשר לבטל מיד אחרי.`)) return;
+    s.remove(p.id); setUndo(p); setTimeout(() => setUndo((u) => (u?.id === p.id ? null : u)), 9000);
+  };
+  dropCb.current = (from, to, x, y) => {
+    const A = base.find((p) => p.id === from);
+    if (!A) return;
+    if (!to) {
+      const items: { label: string; run: () => void }[] = [];
+      const partner = base.find((p) => p.id === A.partner_id);
+      if (A.parent_a || A.parent_b) items.push({ label: 'לנתק מההורים', run: () => s.save({ ...A, parent_a: null, parent_b: null }) });
+      if (partner) items.push({ label: `לנתק מ${partner.name}`, run: () => s.save({ ...A, partner_id: null }) });
+      if (items.length) setMenu({ x, y, title: `${A.name}: לאן?`, items });
+      else setNote('כדי להעביר כרטיס, גוררים אותו אל כרטיס אחר ומשחררים.');
+      return;
+    }
+    const B = base.find((p) => p.id === to);
+    if (!B) return;
+    const mate = base.find((p) => p.id === B.partner_id && p.id !== A.id);
+    setMenu({ x, y, title: `איפה ${A.name} ביחס ל${B.name}?`, items: [
+      { label: `מתחת: ילד של ${B.name}${mate ? ' ו' + mate.name : ''}`, run: () => { if (isUnder(B.id, A.id)) { setNote(`${B.name} נמצא מתחת ל${A.name}, ולכן אי אפשר להפוך את הסדר.`); return; } s.save({ ...A, parent_a: B.id, parent_b: mate?.id ?? null }); } },
+      { label: `מעל: הורה של ${B.name}`, run: () => {
+        if (isUnder(A.id, B.id)) { setNote(`${A.name} נמצא מתחת ל${B.name}, ולכן אי אפשר להפוך את הסדר.`); return; }
+        if (B.parent_a === A.id || B.parent_b === A.id) return;
+        if (B.parent_a && B.parent_b) { setNote(`ל${B.name} כבר רשומים שני הורים. קודם גוררים את ${B.name} לשטח ריק ומנתקים.`); return; }
+        s.save(B.parent_a ? { ...B, parent_b: A.id } : { ...B, parent_a: A.id });
+      } },
+      { label: `ליד: בן או בת זוג של ${B.name}`, run: () => s.save({ ...A, partner_id: B.id }) },
+      { label: `ליד: אח או אחות של ${B.name}`, run: () => { if (!B.parent_a && !B.parent_b) { setNote(`כדי שיהיו אחים צריך קודם הורה ל${B.name}. לוחצים "+ מעל" מתחת לכרטיס שלו.`); return; } s.save({ ...A, parent_a: B.parent_a, parent_b: B.parent_b }); } },
+    ] });
+  };
   const saveCell = (p: Person, f: 'name' | 'birth' | 'job', raw: string) => {
     setEd(null);
     const v = raw.trim();
@@ -277,7 +358,7 @@ export function Tree() {
           )}
         </h1>
         <p className="strip-sub">
-          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. תמונה: לחיצה, גרירה אל הכרטיס או הדבקה.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. הספירה לפי מה שהוזן עד עכשיו.' : 'לחיצה על אדם פותחת את הפרטים שלו.'}
+          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס אל כרטיס אחר כדי להעביר אותו. מתחת לכל כרטיס: הוספה ומחיקה.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. הספירה לפי מה שהוזן עד עכשיו.' : 'לחיצה על אדם פותחת את הפרטים שלו.'}
         </p>
       </div>
 
@@ -302,12 +383,12 @@ export function Tree() {
             const cell = (f: 'name' | 'birth' | 'job') => ed?.id === p.id && ed.f === f;
             const begin = (f: 'name' | 'birth' | 'job') => (can ? (e: React.MouseEvent) => { e.stopPropagation(); if (!dragged.current) setEd({ id: p.id, f }); } : undefined);
             const input = (f: 'name' | 'birth' | 'job', cls: string, val: string, hint: string, label: string) => (
-              <input className={`${cls} card-in`} autoFocus defaultValue={val} placeholder={hint} aria-label={`${label}: ${p.name}`} maxLength={80}
+              <input className={`${cls} card-in`} autoFocus onFocus={(e) => e.target.select()} defaultValue={val} placeholder={hint} aria-label={`${label}: ${p.name}`} maxLength={80}
                 onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEd(null); }}
                 onBlur={(e) => { if (edRef.current === p.id) saveCell(p, f, e.target.value); }} />
             );
             return (
-              <div key={p.id} className="card-slot" style={{ left: at.x, top: at.y }} onPointerEnter={() => { hover.current = p.id; }}
+              <div key={p.id} className="card-slot" data-pid={p.id} data-can={can || undefined} style={{ left: at.x, top: at.y }} onPointerEnter={() => { hover.current = p.id; }}
                 onDragOver={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); if (dropId !== p.id) setDropId(p.id); } : undefined}
                 onDragLeave={canTell ? () => setDropId(null) : undefined}
                 onDrop={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); setDropId(null); putPhoto(p.id, e.dataTransfer.files?.[0]); } : undefined}>
@@ -326,6 +407,14 @@ export function Tree() {
                 <span className="card-rel">{rel || ' '}</span>
               </div>
                 
+              {can && (
+                <div className="card-acts" aria-label={`עריכת המבנה: ${p.name}`}>
+                  <button type="button" onClick={() => addNear(p, 'parent')}>+ מעל</button>
+                  <button type="button" onClick={() => addNear(p, 'child')}>+ מתחת</button>
+                  <button type="button" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, title: `מי נוסף ליד ${p.name}?`, items: [{ label: 'בן או בת זוג', run: () => addNear(p, 'partner') }, { label: 'אח או אחות', run: () => addNear(p, 'sibling') }] })}>+ ליד</button>
+                  <button type="button" className="danger" onClick={() => del(p)}>מחיקה</button>
+                </div>
+              )}
               {canTell && (
                 <button type="button" className="card-tell" aria-label={`ספרו על ${p.name}`} title={`ספרו על ${p.name}`} onClick={() => { if (!dragged.current) tell(p.id); }}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M8 7v4a4 4 0 008 0V7a4 4 0 00-8 0zM5 11a7 7 0 0014 0M12 18v3" /></svg>
@@ -397,6 +486,17 @@ export function Tree() {
           </aside>
         )}
 
+        <div className="ghost" ref={ghost} aria-hidden="true" />
+        {menu && (
+          <>
+            <div className="menu-back" onClick={() => setMenu(null)} />
+            <div className="menu" role="menu" aria-label={menu.title} style={{ left: Math.max(8, Math.min(menu.x - 120, innerWidth - 268)), top: Math.max(8, Math.min(menu.y + 8, innerHeight - 60 - menu.items.length * 44 - 44)) }}>
+              <span className="label">{menu.title}</span>
+              {menu.items.map((it) => <button key={it.label} type="button" role="menuitem" onClick={() => { setMenu(null); it.run(); }}>{it.label}</button>)}
+              <button type="button" className="menu-no" onClick={() => setMenu(null)}>ביטול</button>
+            </div>
+          </>
+        )}
         {note && !undo && <div className="toast" role="status">{note}</div>}
         {undo && (
           <div className="toast" role="status">
