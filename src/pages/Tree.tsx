@@ -5,7 +5,7 @@ import { ageOf, ageText, childrenOf, cousinsKids, daysToBirthday, indexOf, paren
 import { CARD_H, CARD_W, layoutTree } from '../lib/layout';
 import { photoOf, shrink, usePhotoTick } from '../lib/photos';
 import { Mic } from './Mic';
-import { missing, MISS_HE, parseDate, parseStory, showDate } from '../lib/story';
+import { birthText, missing, MISS_HE, parseBirth, parseStory } from '../lib/story';
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -47,6 +47,20 @@ export function Tree() {
   const stage = useRef<HTMLDivElement>(null);
   const view = useRef({ x: 0, y: 0, k: 1 });
   const dragged = useRef(false);
+  // עריכה בתוך העץ: לוחצים על מסגרת וכותבים. תמונה נכנסת בלחיצה, בגרירה או בהדבקה
+  const [editOn, setEditOn] = useState(false);
+  const [ed, setEd] = useState<{ id: string; f: 'name' | 'birth' | 'job' } | null>(null);
+  const [dropId, setDropId] = useState<string | null>(null);
+  const [note, setNote] = useState('');
+  const fileIn = useRef<HTMLInputElement>(null);
+  const photoFor = useRef<string | null>(null);
+  const hover = useRef<string | null>(null);
+  useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(''), 5000); return () => clearTimeout(t); }, [note]);
+  const putPhoto = useCallback(async (id: string, f: File | undefined | null) => {
+    if (!f) return;
+    if (!f.type.startsWith('image/')) { setNote('אפשר להכניס רק קובץ תמונה.'); return; }
+    try { await s.uploadPhoto(id, await shrink(f)); setNote('התמונה נשמרה.'); } catch { setNote('התמונה לא נשמרה. בדקו את הרשת ונסו שוב.'); }
+  }, [s]);
 
   const path = useMemo(() => pathBetween(me, sel, people), [me, sel, people]);
   const onPath = useMemo(() => new Set(path), [path]);
@@ -148,7 +162,7 @@ export function Tree() {
       apply();
     };
     const down = (e: PointerEvent) => {
-      if ((e.target as HTMLElement).closest('.panel, .rail, .tools, .strip, .toast')) return;
+      if ((e.target as HTMLElement).closest('.panel, .rail, .tools, .strip, .toast, input')) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       moved = 0; dragged.current = false;
     };
@@ -198,11 +212,37 @@ export function Tree() {
 
   const kids = useMemo(() => cousinsKids(me, people), [me, people]);
   const birthdays = useMemo(() => people
-    .map((p) => ({ p, d: daysToBirthday(p.birth_date) }))
+    .map((p) => ({ p, d: p.birth_approx ? null : daysToBirthday(p.birth_date) }))
     .filter((x): x is { p: Person; d: number } => x.d !== null && x.d <= 30)
     .sort((a, b) => a.d - b.d).slice(0, 3), [people]);
 
   const selected = sel ? ix.get(sel) ?? null : null;
+  const selRef = useRef<string | null>(null); selRef.current = sel;
+  const edRef = useRef<string | null>(null); edRef.current = ed?.id ?? null;
+  useEffect(() => {
+    if (s.readOnly) return;
+    const paste = (e: ClipboardEvent) => {
+      const f = [...(e.clipboardData?.files ?? [])].find((x) => x.type.startsWith('image/'));
+      if (!f) return;
+      e.preventDefault();
+      const id = edRef.current ?? selRef.current ?? hover.current;
+      if (id) putPhoto(id, f); else setNote('כדי להדביק תמונה: עומדים עם העכבר על אדם, או פותחים את הכרטיס שלו, ואז מדביקים.');
+    };
+    addEventListener('paste', paste);
+    return () => removeEventListener('paste', paste);
+  }, [s.readOnly, putPhoto]);
+  const saveCell = (p: Person, f: 'name' | 'birth' | 'job', raw: string) => {
+    setEd(null);
+    const v = raw.trim();
+    if (f === 'name') { if (v && v !== p.name) s.save({ ...p, name: v.slice(0, 60) }); return; }
+    if (f === 'job') { if (v !== (p.job ?? '')) s.save({ ...p, job: v.slice(0, 80) || null }); return; }
+    if (!v) { if (p.birth_date) s.save({ ...p, birth_date: null, birth_approx: false }); return; }
+    // תאריך מלא, שנה, או גיל: מגיל נגזרת שנת הלידה
+    const d = parseBirth(v);
+    if (!d) { setNote(`לא הבנתי את "${v}". כותבים תאריך כמו 1.7.2007, שנה, או גיל.`); return; }
+    if (d.date !== p.birth_date || d.approx !== !!p.birth_approx) s.save({ ...p, birth_date: d.date, birth_approx: d.approx });
+    if (d.approx) setNote('נרשמה שנת הלידה בלבד, בלי יום הולדת. כשיודעים את התאריך המלא, לוחצים שוב ומעדכנים.');
+  };
   const pick = (id: string) => { if (!dragged.current && !storyOn) { setSel(id); } };
 
   const tell = (id: string | null) => { setSel(null); setAbout(id); setText(''); setLive(''); s.setMode('story'); if (id) setTimeout(() => focusPerson(id), 60); };
@@ -237,11 +277,12 @@ export function Tree() {
           )}
         </h1>
         <p className="strip-sub">
-          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. הספירה לפי מה שהוזן עד עכשיו.' : 'לחיצה על אדם פותחת את הפרטים שלו.'}
+          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. תמונה: לחיצה, גרירה אל הכרטיס או הדבקה.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. הספירה לפי מה שהוזן עד עכשיו.' : 'לחיצה על אדם פותחת את הפרטים שלו.'}
         </p>
       </div>
 
-      <div className="canvas" ref={wrap}>
+      <div className="canvas" ref={wrap} onDragOver={(e) => { if (!s.readOnly) e.preventDefault(); }} onDrop={(e) => e.preventDefault()}>
+        <input ref={fileIn} type="file" accept="image/*" hidden onChange={(e) => { if (photoFor.current) putPhoto(photoFor.current, e.target.files?.[0]); e.target.value = ''; }} />
         <div className="stage" ref={stage} style={{ width: L.width, height: L.height }}>
           <svg className="lines" width={L.width} height={L.height} aria-hidden="true">
             {L.edges.map((e) => {
@@ -254,23 +295,37 @@ export function Tree() {
             const at = L.pos.get(p.id);
             if (!at) return null;
             const img = photoOf(p);
-            const bd = daysToBirthday(p.birth_date);
+            const bd = p.birth_approx ? null : daysToBirthday(p.birth_date);
             const rel = relation(me, p.id, ix);
             const canTell = !s.readOnly && !storyOn && baseIds.has(p.id);
+            const can = canTell && editOn; // מסגרות נערכות רק במצב עריכה
+            const cell = (f: 'name' | 'birth' | 'job') => ed?.id === p.id && ed.f === f;
+            const begin = (f: 'name' | 'birth' | 'job') => (can ? (e: React.MouseEvent) => { e.stopPropagation(); if (!dragged.current) setEd({ id: p.id, f }); } : undefined);
+            const input = (f: 'name' | 'birth' | 'job', cls: string, val: string, hint: string, label: string) => (
+              <input className={`${cls} card-in`} autoFocus defaultValue={val} placeholder={hint} aria-label={`${label}: ${p.name}`} maxLength={80}
+                onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEd(null); }}
+                onBlur={(e) => { if (edRef.current === p.id) saveCell(p, f, e.target.value); }} />
+            );
             return (
-              <div key={p.id} className="card-slot" style={{ left: at.x, top: at.y }}>
-              <button type="button" className="card" data-id={p.id}
+              <div key={p.id} className="card-slot" style={{ left: at.x, top: at.y }} onPointerEnter={() => { hover.current = p.id; }}
+                onDragOver={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); if (dropId !== p.id) setDropId(p.id); } : undefined}
+                onDragLeave={canTell ? () => setDropId(null) : undefined}
+                onDrop={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); setDropId(null); putPhoto(p.id, e.dataTransfer.files?.[0]); } : undefined}>
+              <div role="button" tabIndex={0} className="card" data-id={p.id} data-edit={can || undefined} data-drop={dropId === p.id || undefined}
+                onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget && !can) pick(p.id); }}
                 data-draft={!baseIds.has(p.id) || undefined} data-me={p.id === me || undefined} data-sel={p.id === sel || undefined} data-path={onPath.has(p.id) || undefined}
-                onClick={() => pick(p.id)} aria-label={`${p.name}${rel ? ', ' + rel : ''}`}>
-                <span className="card-photo">
+                onClick={() => { if (!can) pick(p.id); }} aria-label={`${p.name}${rel ? ', ' + rel : ''}`}>
+                <span className="card-photo" onClick={can ? (e) => { e.stopPropagation(); if (!dragged.current) { photoFor.current = p.id; fileIn.current?.click(); } } : undefined}>
                   {img ? <img src={img} alt="" draggable={false} /> : <span className="card-init">{initials(p.name)}</span>}
                   {bd !== null && bd <= 7 && <span className="card-bday" title="יום הולדת השבוע" />}
+                  {can && <span className="card-cam">{dropId === p.id ? 'לשחרר כאן' : img ? 'החלפת תמונה' : 'הוספת תמונה'}</span>}
                 </span>
-                <span className="card-name">{p.name}</span>
-                <span className="card-age" data-empty={!p.birth_date || undefined}>{p.birth_date ? <><span className="num">{showDate(p.birth_date)}</span> · {ageText(p)}</> : 'יום הולדת וגיל'}</span>
-                <span className="card-job" data-empty={!p.job || undefined}>{p.job || 'עיסוק'}</span>
+                {cell('name') ? input('name', 'card-name', p.name, 'שם', 'שם') : <span className="card-name" onClick={begin('name')}>{p.name}</span>}
+                {cell('birth') ? input('birth', 'card-age', birthText(p), '1.7.2007 או גיל', 'תאריך לידה או גיל') : <span className="card-age" onClick={begin('birth')} data-empty={!p.birth_date || undefined}>{p.birth_date ? <><span className="num">{birthText(p)}</span> · {ageText(p)}{p.birth_approx ? ' בערך' : ''}</> : 'יום הולדת וגיל'}</span>}
+                {cell('job') ? input('job', 'card-job', p.job ?? '', 'עיסוק', 'עיסוק') : <span className="card-job" onClick={begin('job')} data-empty={!p.job || undefined}>{p.job || 'עיסוק'}</span>}
                 <span className="card-rel">{rel || ' '}</span>
-              </button>
+              </div>
+                
               {canTell && (
                 <button type="button" className="card-tell" aria-label={`ספרו על ${p.name}`} title={`ספרו על ${p.name}`} onClick={() => { if (!dragged.current) tell(p.id); }}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M8 7v4a4 4 0 008 0V7a4 4 0 00-8 0zM5 11a7 7 0 0014 0M12 18v3" /></svg>
@@ -311,6 +366,12 @@ export function Tree() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
           </button>
           <button type="button" className="press txt" onClick={() => fit()}>כל העץ</button>
+          {!s.readOnly && !storyOn && (
+            <span className="seg" role="group" aria-label="מצב העץ">
+              <button type="button" className="press txt" aria-pressed={!editOn} onClick={() => { setEditOn(false); setEd(null); }}>תצוגה</button>
+              <button type="button" className="press txt" aria-pressed={editOn} onClick={() => { setEditOn(true); setSel(null); }}>עריכה</button>
+            </span>
+          )}
           {me && L.pos.has(me) && <button type="button" className="press txt" onClick={() => { setSel(null); focusPerson(me); }}>אני</button>}
         </div>
 
@@ -336,6 +397,7 @@ export function Tree() {
           </aside>
         )}
 
+        {note && !undo && <div className="toast" role="status">{note}</div>}
         {undo && (
           <div className="toast" role="status">
             {undo.name} נמחק מהעץ.
@@ -470,9 +532,9 @@ function Panel({ p, path, fill, onTell, onNext, onClose, onGo, onDeleted }: { p:
       <dl className="facts">
         <div data-missing={(fill && !p.birth_date) || undefined}><dt>תאריך לידה</dt><dd className="with-mic">
           <input key={p.birth_date ?? 'none'} className="field num" type="date" defaultValue={p.birth_date ?? ''} readOnly={ro} max={new Date().toISOString().slice(0, 10)} min="1850-01-01" aria-label="תאריך לידה"
-            onChange={(e) => { const v = e.target.value; if (v !== (p.birth_date ?? '') && (!v || (v >= '1850-01-01' && v <= new Date().toISOString().slice(0, 10)))) patch({ birth_date: v || null }); }} />
+            onChange={(e) => { const v = e.target.value; if (v !== (p.birth_date ?? '') && (!v || (v >= '1850-01-01' && v <= new Date().toISOString().slice(0, 10)))) patch({ birth_date: v || null, birth_approx: false }); }} />
         
-          {!ro && <Mic onText={(t) => { const v = parseDate(t); if (v) patch({ birth_date: v }); }} />}
+          {!ro && <Mic onText={(t) => { const v = parseBirth(t); if (v) patch({ birth_date: v.date, birth_approx: v.approx }); }} />}
         </dd></div>
         <div data-missing={(fill && !p.gender) || undefined}><dt>לשון פנייה</dt><dd className="chips">
           {(['f', 'm'] as const).map((g) => (
