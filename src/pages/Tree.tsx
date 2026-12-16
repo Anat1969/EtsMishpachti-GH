@@ -5,7 +5,7 @@ import { ageOf, ageText, childrenOf, cousinsKids, daysToBirthday, indexOf, paren
 import { CARD_H, CARD_W, layoutTree } from '../lib/layout';
 import { photoOf, shrink, usePhotoTick } from '../lib/photos';
 import { Mic } from './Mic';
-import { missing, parseDate, parseStory } from '../lib/story';
+import { missing, MISS_HE, parseDate, parseStory } from '../lib/story';
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
@@ -296,9 +296,15 @@ export function Tree() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14" /></svg>
           </button>
           <button type="button" className="press txt" onClick={() => fit()}>כל העץ</button>
-          {!s.readOnly && !storyOn && <button type="button" className="press txt" onClick={() => { setSel(null); s.setMode('story'); }}>עוד סיפור</button>}
           {me && L.pos.has(me) && <button type="button" className="press txt" onClick={() => { setSel(null); focusPerson(me); }}>אני</button>}
         </div>
+
+        {!s.readOnly && !storyOn && !selected && (
+          <button type="button" className="tell" onClick={() => { setSel(null); s.setMode('story'); }}>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M8 7v4a4 4 0 008 0V7a4 4 0 00-8 0zM5 11a7 7 0 0014 0M12 18v3" /></svg>
+            <span><b>ספרו את הסיפור</b><small>בונה את העץ ומשלים פרטים: שם, תאריך לידה, מקצוע</small></span>
+          </button>
+        )}
 
         {birthdays.length > 0 && !selected && (
           <aside className="bdays" aria-label="ימי הולדת קרובים">
@@ -331,7 +337,7 @@ export function Tree() {
             </button>
           )}
           <h2>סיפור המשפחה</h2>
-          <p className="story-lead">מספרים כמו לחבר: מי נשוי למי, מי הילדים, מי ההורים והאחים. <strong>העץ נבנה תוך כדי.</strong></p>
+          <p className="story-lead">מספרים כמו לחבר: מי נשוי למי, מי הילדים, מי ההורים והאחים, מתי נולדו ובמה עוסקים. אפשר לספר על כל אחד בעץ, גם על ענף אחר. <strong>העץ נבנה ומתמלא תוך כדי.</strong></p>
           <Mic long label="הקלטה" onText={(t) => setText((cur) => (cur ? cur + ' ' : '') + t)} />
           <textarea className="field story-text" value={text} onChange={(e) => setText(e.target.value)} aria-label="סיפור המשפחה"
             placeholder="לדוגמה: דנה נשואה ליואב עם 2 ילדים נועה ואיתי, גרים בחיפה, נועה 3.5.2015, איתי 2018, דנה בת של רות ומשה, דנה אחות של גיל" />
@@ -342,7 +348,7 @@ export function Tree() {
             </div>
           )}
           {draft.unknown.map((u) => <p key={u} className="err">לא הבנתי: {u}</p>)}
-          <p className="story-how">המילים שהעץ מבין: <b>נשואה ל</b>, <b>ילדים</b>, <b>בת של</b>, <b>בן של</b>, <b>אחות של</b>, <b>אח של</b>, <b>גרים ב</b>, ותאריך לידה אחרי השם.</p>
+          <p className="story-how">המילים שהעץ מבין: <b>נשואה ל</b>, <b>ילדים</b>, <b>בת של</b>, <b>בן של</b>, <b>אחות של</b>, <b>אח של</b>, <b>גרים ב</b>, <b>מקצוע</b>, <b>עובדת כ</b>, ותאריך לידה אחרי השם.</p>
           <button type="button" className="btn lead story-go" disabled={!draft.changed.length} onClick={commit}>
             {draft.changed.length ? <>הוספה לעץ: <span className="num">{draft.added.length}</span> אנשים חדשים</> : 'הוספה לעץ'}
           </button>
@@ -455,9 +461,16 @@ function Panel({ p, path, fill, onNext, onClose, onGo, onDeleted }: { p: Person;
         {parents.length > 0 && <div><dt>הורים</dt><dd>{parents.map((q) => <button key={q.id} type="button" className="lnk" onClick={() => onGo(q.id)}>{q.name}</button>)}</dd></div>}
         {partner && <div><dt>בן או בת זוג</dt><dd><button type="button" className="lnk" onClick={() => onGo(partner.id)}>{partner.name}</button></dd></div>}
         {kids.length > 0 && <div><dt>ילדים</dt><dd>{kids.map((q) => <button key={q.id} type="button" className="lnk" onClick={() => onGo(q.id)}>{q.name}</button>)}</dd></div>}
+        <div data-missing={(fill && missing(p).includes('job')) || undefined}><dt>מקצוע</dt><dd>
+          <span className="with-mic">
+            <input key={p.job ?? 'nojob'} className="field" defaultValue={p.job ?? ''} readOnly={ro} maxLength={80} aria-label="מקצוע"
+              onBlur={(e) => { const v = e.target.value.trim(); if (v !== (p.job ?? '')) patch({ job: v || null }); }} />
+            {!ro && <Mic onText={(t) => patch({ job: t.trim().slice(0, 80) || null })} />}
+          </span>
+        </dd></div>
         <div><dt>הערה</dt><dd>
           <span className="with-mic">
-            <input className="field" defaultValue={p.note ?? ''} readOnly={ro} maxLength={300} placeholder={ro ? '' : 'איפה גרים, במה עוסקים'} aria-label="הערה"
+            <input className="field" defaultValue={p.note ?? ''} readOnly={ro} maxLength={300} placeholder={ro ? '' : 'איפה גרים, ומה עוד כדאי לדעת'} aria-label="הערה"
               onBlur={(e) => { const v = e.target.value.trim(); if (v !== (p.note ?? '')) patch({ note: v || null }); }} />
             {!ro && <Mic onText={(t) => patch({ note: t.trim().slice(0, 300) || null })} />}
           </span>
@@ -487,7 +500,7 @@ function Panel({ p, path, fill, onNext, onClose, onGo, onDeleted }: { p: Person;
           </div>
           {fill && (
             <div className="fill-next">
-              <span>{missing(p).length ? `חסר: ${missing(p).map((m) => ({ gender: 'לשון פנייה', birth: 'תאריך לידה', photo: 'תמונה' })[m]).join(', ')}` : 'הכול מלא'}</span>
+              <span>{missing(p).length ? `חסר: ${missing(p).map((m) => MISS_HE[m]).join(', ')}` : 'הכול מלא'}</span>
               <button type="button" className="btn lead" onClick={onNext}>הבא</button>
             </div>
           )}

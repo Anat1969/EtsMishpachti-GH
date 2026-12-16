@@ -12,6 +12,7 @@ export interface Person {
   parent_b: string | null;
   partner_id: string | null;
   note: string | null;
+  job?: string | null;
   has_photo: boolean;
   photo_v: number;
   updated_by: string | null;
@@ -109,6 +110,6 @@ export const newId = () => crypto.randomUUID();
 export function blank(partial: Partial<Person> & { name: string }): Person {
   return {
     id: newId(), gender: null, birth_date: null, parent_a: null, parent_b: null, partner_id: null,
-    note: null, has_photo: false, photo_v: 0, updated_by: null, ...partial,
+    note: null, job: null, has_photo: false, photo_v: 0, updated_by: null, ...partial,
   };
 }

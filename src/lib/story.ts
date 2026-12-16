@@ -23,7 +23,8 @@ export function parseDate(text: string): string | null {
 }
 export const showDate = (v: string) => { const [y, m, d] = v.split('-').map(Number); return `${d}.${m}.${y}`; };
 
-type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives';
+type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives' | 'job';
+const JOB = new Set(['מקצוע', 'המקצוע', 'מקצועו', 'מקצועה', 'במקצועו', 'במקצועה', 'במקצוע']);
 interface Open { kind: Kind; subject: Person | null; gender: Gender; args: string[] }
 export interface Story { people: Person[]; changed: Person[]; added: string[]; lines: string[]; unknown: string[]; first: string | null }
 
@@ -145,6 +146,14 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
       if (o.gender) s.gender = o.gender;
       touch(s); others.forEach((x) => { touch(x); sibs.push([s, x]); }); subject = s;
       lines.push(`האחים והאחיות של ${s.name}: ${others.map((p) => p.name).join(', ')}`);
+    } else if (o.kind === 'job') {
+      const words: string[] = [];
+      for (const w of o.args) { if (w === ',' || known(w) || words.length >= 4) break; if (!FILL.has(w) || words.length) words.push(w); }
+      const job = words.join(' ').replace(/^כ-?(?=[א-ת]{3})/, '').trim().slice(0, 80);
+      if (!s || !job) return;
+      if (o.gender) s.gender = o.gender;
+      s.job = job; touch(s); subject = s;
+      lines.push(`${s.name}: מקצוע, ${job}`);
     } else if (o.kind === 'lives') {
       const words: string[] = [];
       for (const w of o.args) { if (w === ',' || (words.length && known(w))) break; words.push(w); }
@@ -196,11 +205,13 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
     if (w === '.') { close(); continue; }
     if (w.startsWith('§')) {
       dropFill(BORN);
-      const words = buf.filter((x) => x !== ',');
+      // אחרי מקצוע בלי פסיק, התאריך שייך לאותו אדם ולא למילה האחרונה של המקצוע
+      const jobOpen = open?.kind === 'job' && !buf.includes(',') ? open.subject : null;
+      const words = jobOpen ? [] : buf.filter((x) => x !== ',');
       let who: Person | null = null;
       for (let n = Math.min(3, words.length); n >= 1 && !who; n--) { const name = words.slice(-n).join(' '); if (known(name)) who = byName.get(name)!; }
       if (!who && words.length) who = get(unV(words[words.length - 1], words.length - 1));
-      who ??= subject;
+      who ??= jobOpen ?? subject;
       if (who) { who.birth_date = dates[Number(w.slice(1))]; touch(who); lines.push(`${who.name}: תאריך לידה ${showDate(who.birth_date)}`); if (!first) first = who.id; }
       continue;
     }
@@ -221,6 +232,16 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
       } else start('kids', null, false);
       continue;
     }
+    if (JOB.has(w) && next === 'של') {
+      close();
+      const nm = tok[i + 2] ?? '', two = `${nm} ${tok[i + 3] ?? ''}`;
+      const q = known(two) ? byName.get(two)! : get(nm);
+      i += known(two) ? 3 : 2;
+      if (q) { subject = q; open = { kind: 'job', subject: q, gender: null, args: [] }; }
+      continue;
+    }
+    if (JOB.has(w)) { start('job', null, true); continue; }
+    if ((w === 'עובד' || w === 'עובדת') && next.startsWith('כ') && next.length > 3) { start('job', w === 'עובדת' ? 'f' : 'm', true); continue; }
     if (LIVES.has(w) && next.startsWith('ב')) { start('lives', null, false); continue; }
     buf.push(w);
   }
@@ -248,10 +269,15 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
 }
 
 /** מה חסר לאדם כדי שהעץ יהיה שימושי. */
-export function missing(p: Person): ('gender' | 'birth' | 'photo')[] {
-  const out: ('gender' | 'birth' | 'photo')[] = [];
+export type Miss = 'gender' | 'birth' | 'job' | 'photo';
+export const MISS_HE: Record<Miss, string> = { gender: 'לשון פנייה', birth: 'תאריך לידה', job: 'מקצוע', photo: 'תמונה' };
+export function missing(p: Person): Miss[] {
+  const out: Miss[] = [];
   if (!p.gender) out.push('gender');
   if (!p.birth_date) out.push('birth');
+  // מקצוע מבקשים רק ממבוגרים: מי שיש לו בן או בת זוג, או שגילו 21 ומעלה
+  const adult = !!p.partner_id || (!!p.birth_date && Date.now() - Date.parse(p.birth_date) > 21 * 365.25 * 864e5);
+  if (adult && !p.job) out.push('job');
   if (!p.has_photo) out.push('photo');
   return out;
 }
