@@ -21,9 +21,18 @@ export function parseDate(text: string): string | null {
   for (const [re, f] of DATE_RES) { const m = text.match(re); if (m) return f(m); }
   return null;
 }
+/** תאריך לידה, ולצידו אם ידועה רק השנה ("2007", או גיל). */
+export function parseBirth(text: string): { date: string; approx: boolean } | null {
+  const t = text.trim();
+  const age = /^\d{1,3}$/.test(t) && Number(t) <= 120 ? Number(t) : null;
+  if (age !== null) return { date: `${new Date().getFullYear() - age}-01-01`, approx: true };
+  const date = parseDate(t);
+  return date ? { date, approx: /^(?:19|20)\d{2}$/.test(t) } : null;
+}
+export const birthText = (p: { birth_date: string | null; birth_approx?: boolean }) => (!p.birth_date ? '' : p.birth_approx ? p.birth_date.slice(0, 4) : showDate(p.birth_date));
 export const showDate = (v: string) => { const [y, m, d] = v.split('-').map(Number); return `${d}.${m}.${y}`; };
 
-type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives' | 'job' | 'grand' | 'grandOf';
+type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives' | 'job' | 'grand' | 'grandOf' | 'uncle' | 'cousin';
 const JOB = new Set(['מקצוע', 'המקצוע', 'מקצועו', 'מקצועה', 'במקצועו', 'במקצועה', 'במקצוע']);
 interface Open { kind: Kind; subject: Person | null; gender: Gender; args: string[] }
 export interface Story { people: Person[]; changed: Person[]; added: string[]; lines: string[]; unknown: string[]; first: string | null }
@@ -172,6 +181,45 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
         setParents(gc, [mid]); setParents(mid, [gp]); touch(gp);
         lines.push(`${gp.name}: ${word} של ${gc.name}, דרך ${mid.name}`);
       }
+    } else if (o.kind === 'uncle' || o.kind === 'cousin') {
+      // דוד הוא אח של הורה, ובן דוד הוא ילד של אח של הורה. לכן צריך לדעת דרך איזה הורה עובר הקשר
+      const cutAt = o.args.indexOf('מצד');
+      const vias = (cutAt >= 0 ? pair(o.args.slice(cutAt + 1)) : []).map(get).filter((p): p is Person => !!p);
+      const others = list(cutAt >= 0 ? o.args.slice(0, cutAt) : o.args).map(get).filter((p): p is Person => !!p && p !== s);
+      if (!s || !others.length) return;
+      if (o.gender) s.gender = o.gender;
+      touch(s); subject = s;
+      const parentsIn = (c: Person) => [c.parent_a, c.parent_b].map((id) => (id ? byId.get(id) : undefined)).filter((p): p is Person => !!p);
+      const narrow = (set: Person[]) => { const named = set.filter((p) => vias.includes(p)); return named.length ? named : set; };
+      const share = (a: Person, b: Person) => !!a.parent_a && (a.parent_a === b.parent_a || a.parent_a === b.parent_b);
+      for (const y of others) {
+        let yPars = parentsIn(y);
+        const extra = vias.filter((v) => !yPars.includes(v) && v !== s && v !== y);
+        if (o.kind === 'uncle') {
+          const word = s.gender === 'f' ? 'דודה' : 'דוד';
+          if (!yPars.length && extra.length) { setParents(y, [extra[0]]); yPars = [extra[0]]; }
+          if (yPars.some((q) => share(s, q))) { lines.push(`${s.name}: ${word} של ${y.name}`); continue; }
+          let qs = narrow(yPars);
+          if (qs.length > 1) { const r = qs.filter((q) => q.parent_a); if (r.length === 1) qs = r; }
+          if (qs.length !== 1) { unknown.push(yPars.length ? `${s.name} ${word} של ${y.name}: מצד מי? מוסיפים "מצד ${yPars.map((p) => p.name).join('" או "מצד ')}"` : `כדי למקם את ${s.name} כ${word} של ${y.name} צריך לומר מי ההורה שביניהם, למשל "מצד דנה"`); continue; }
+          sibs.push([s, qs[0]]); touch(qs[0]);
+          lines.push(`${s.name}: ${word} של ${y.name}, ${s.gender === 'f' ? 'אחות' : 'אח'} של ${qs[0].name}`);
+        } else {
+          const word = s.gender === 'f' ? 'בת דודה' : 'בן דוד';
+          let xPars = parentsIn(s);
+          if (!xPars.length) { const mine = extra[0]; if (mine) { setParents(s, [mine]); xPars = [mine]; } }
+          if (!xPars.length || !yPars.length) { const who = !xPars.length ? s : y; unknown.push(`כדי למקם את ${s.name} כ${word} של ${y.name} צריך לומר מי ההורים של ${who.name}`); continue; }
+          if (xPars.some((p) => yPars.some((q) => share(p, q)))) { lines.push(`${s.name}: ${word} של ${y.name}`); continue; }
+          let ps = narrow(xPars), qs = narrow(yPars);
+          // בלי "מצד": אם רק לאחד מכל זוג הורים יש כבר הורים בעץ, הקשר עובר דרכו
+          const rooted = (set: Person[]) => { const r = set.filter((p) => p.parent_a); return r.length === 1 ? r : set; };
+          if (ps.length > 1) ps = rooted(ps);
+          if (qs.length > 1) qs = rooted(qs);
+          if (ps.length !== 1 || qs.length !== 1) { unknown.push(`${s.name} ${word} של ${y.name}: דרך מי? מוסיפים "מצד" ואת שני ההורים שהם אחים, למשל "מצד ${xPars[0].name} ו${yPars[0].name}"`); continue; }
+          sibs.push([ps[0], qs[0]]); touch(ps[0]); touch(qs[0]);
+          lines.push(`${s.name}: ${word} של ${y.name}, דרך ${ps[0].name} ו${qs[0].name}`);
+        }
+      }
     } else if (o.kind === 'job') {
       const words: string[] = [];
       for (const w of o.args) { if (w === ',' || known(w) || words.length >= 4) break; if (!FILL.has(w) || words.length) words.push(w); }
@@ -193,11 +241,13 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
 
   // תאריכים יוצאים קודם, כדי שנקודה בתוך תאריך לא תיחשב סוף משפט
   const dates: string[] = [];
+  const yearOnly = new Set<number>();
   let src = ' ' + text.replace(/["״׳']/g, '').replace(/([א-ת])(\d)/g, '$1 $2') + ' ';
   src = src.replace(/(נולדה?|ילידת?)\s+ב?-?(?=(?:19|20)\d{2})/g, '');
   for (const [re, f] of DATE_RES) {
     const g = new RegExp(re.source, 'g');
-    src = src.replace(g, (...m) => { const v = f(m as unknown as RegExpMatchArray); if (!v) return m[0]; dates.push(v); return ` §${dates.length - 1} `; });
+    const bare = re === DATE_RES[3][0];
+    src = src.replace(g, (...m) => { const v = f(m as unknown as RegExpMatchArray); if (!v) return m[0]; dates.push(v); if (bare) yearOnly.add(dates.length - 1); return ` §${dates.length - 1} `; });
   }
   const tok = src.replace(/(^|\s)([לבו])-(?=[א-ת])/g, '$1$2').replace(/[;\n.!?]+/g, ' . ').replace(/[,،:]/g, ' , ').split(/\s+/).filter(Boolean);
 
@@ -240,12 +290,14 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
       for (let n = Math.min(3, words.length); n >= 1 && !who; n--) { const name = words.slice(-n).join(' '); if (known(name)) who = byName.get(name)!; }
       if (!who && words.length) who = get(unV(words[words.length - 1], words.length - 1));
       who ??= jobOpen ?? subject;
-      if (who) { who.birth_date = dates[Number(w.slice(1))]; touch(who); lines.push(`${who.name}: תאריך לידה ${showDate(who.birth_date)}`); if (!first) first = who.id; }
+      if (who) { const di = Number(w.slice(1)); who.birth_date = dates[di]; who.birth_approx = yearOnly.has(di); touch(who); lines.push(who.birth_approx ? `${who.name}: שנת לידה ${dates[di].slice(0, 4)}` : `${who.name}: תאריך לידה ${showDate(who.birth_date)}`); if (!first) first = who.id; }
       continue;
     }
     if ((w === 'נשואה' || w === 'נשוי') && next.startsWith('ל')) { start('married', w === 'נשואה' ? 'f' : 'm', true); continue; }
     if (['בת', 'בן', 'הבת', 'הבן', 'בתם', 'בנם'].includes(w) && next === 'של') { start('childOf', w.includes('בת') ? 'f' : 'm', true); i++; continue; }
     if (['אחות', 'אח', 'אחותה', 'אחיה', 'אחיו', 'אחותו'].includes(w) && next === 'של') { start('sibling', w.startsWith('אחות') ? 'f' : 'm', true); i++; continue; }
+    if ((w === 'בן' || w === 'בת') && (next === 'דוד' || next === 'דודה') && tok[i + 2] === 'של') { start('cousin', w === 'בת' ? 'f' : 'm', true); i += 2; continue; }
+    if ((w === 'דוד' || w === 'דודה') && next === 'של' && !known(`${buf[buf.length - 1] ?? ''} ${w}`)) { start('uncle', w === 'דודה' ? 'f' : 'm', true); i++; continue; }
     if (['סבא', 'סבתא', 'סב'].includes(w) && next === 'של') { start('grand', w === 'סבתא' ? 'f' : 'm', true); i++; continue; }
     if (['נכד', 'נכדה', 'הנכד', 'הנכדה'].includes(w) && next === 'של') { start('grandOf', w.endsWith('ה') ? 'f' : 'm', true); i++; continue; }
     if (['אמא', 'אימא', 'אבא'].includes(w) && next === 'של') { start('kidsOf', w === 'אבא' ? 'm' : 'f', true); i++; continue; }

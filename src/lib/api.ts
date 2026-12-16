@@ -13,6 +13,7 @@ export interface Person {
   partner_id: string | null;
   note: string | null;
   job?: string | null;
+  birth_approx?: boolean; // ידועה רק שנת הלידה: אין יום הולדת, והגיל בערך
   has_photo: boolean;
   photo_v: number;
   updated_by: string | null;

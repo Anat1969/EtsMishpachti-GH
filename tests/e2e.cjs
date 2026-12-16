@@ -199,6 +199,48 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.waitForTimeout(900);
   await B.page.screenshot({ path: path.join(SHOTS, 'tell-one-1440.png') });
   await B.page.locator('.story .panel-x').click();
+  // עריכה בתוך העץ: לוחצים על מסגרת וכותבים
+  const slot = (name) => B.page.locator('.card-slot', { has: B.page.locator('.card-name', { hasText: new RegExp('^' + name + '$') }) });
+  await B.page.getByRole('button', { name: 'עריכה', exact: true }).click();
+  await slot('נתן').locator('.card-job').click();
+  await B.page.locator('input.card-job').fill('מהנדס תוכנה'); await B.page.keyboard.press('Enter');
+  await B.page.waitForFunction(() => [...document.querySelectorAll('span.card-job')].some((x) => x.textContent === 'מהנדס תוכנה'));
+  ok(true, 'עריכה בעץ: לחיצה על מסגרת העיסוק, הקלדה ו-Enter שומרים');
+  await slot('נתן').locator('.card-age').click();
+  await B.page.locator('input.card-age').fill('3.5.1968'); await B.page.keyboard.press('Enter');
+  await B.page.waitForFunction(() => [...document.querySelectorAll('span.card-age')].some((x) => x.textContent.includes('3.5.1968')));
+  await slot('יפעת').locator('.card-age').click();
+  await B.page.locator('input.card-age').fill('50'); await B.page.keyboard.press('Enter');
+  const yr = new Date().getFullYear() - 50;
+  await B.page.waitForFunction((y) => [...document.querySelectorAll('span.card-age')].some((x) => x.textContent.startsWith(y + ' ') && x.textContent.includes('בערך')), yr);
+  ok(!(await B.page.locator('.bdays').innerText().catch(() => '')).includes('יפעת'), 'שנת לידה בלבד לא יוצרת יום הולדת מדומה');
+  ok(true, 'עריכה בעץ: תאריך מלא נשמר, ומגיל נגזרת שנת הלידה');
+  await slot('יפעת').locator('.card-name').click();
+  await B.page.locator('input.card-name').fill('יפעת כהן'); await B.page.keyboard.press('Enter');
+  await slot('יפעת כהן').waitFor();
+  ok(true, 'עריכה בעץ: שינוי שם');
+  const face = Buffer.from((await B.page.evaluate(() => { const c = document.createElement('canvas'); c.width = 300; c.height = 300; const x = c.getContext('2d'); x.fillStyle = '#89a'; x.fillRect(0, 0, 300, 300); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  const [chooser] = await Promise.all([B.page.waitForEvent('filechooser'), slot('נתן').locator('.card-photo').click()]);
+  await chooser.setFiles({ name: 'f.png', mimeType: 'image/png', buffer: face });
+  await slot('נתן').locator('.card-photo img').waitFor();
+  ok(true, 'עריכה בעץ: לחיצה על מסגרת התמונה פותחת בחירת קובץ או מצלמה');
+  const dropOn = async (name, type) => {
+    const h = await slot(name).elementHandle();
+    await B.page.evaluate(async ([el, b64, type]) => {
+      const bin = atob(b64); const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      const dt = new DataTransfer(); dt.items.add(new File([u], 'd.png', { type: 'image/png' }));
+      if (type === 'drop') { el.dispatchEvent(new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: dt })); el.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt })); }
+      else { el.dispatchEvent(new PointerEvent('pointerover', { bubbles: true })); el.dispatchEvent(new PointerEvent('pointerenter', { bubbles: false })); window.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }
+    }, [h, face.toString('base64'), type]);
+    await slot(name).locator('.card-photo img').waitFor();
+  };
+  await dropOn('יוהד', 'drop');
+  ok(true, 'גרירת קובץ תמונה אל הכרטיס שומרת אותה');
+  await slot('עילאי').hover();
+  await dropOn('עילאי', 'paste');
+  ok(true, 'הדבקת תמונה כשהעכבר על אדם שומרת אותה');
+  await B.page.screenshot({ path: path.join(SHOTS, 'edit-1440.png') });
+  await B.page.getByRole('button', { name: 'תצוגה', exact: true }).click();
   await B.page.setViewportSize({ width: 390, height: 844 }); await B.page.waitForTimeout(300);
   await B.page.locator('.tell').tap();
   await B.page.locator('textarea.story-text').fill('אבישג נשואה לדן עם 2 ילדים נועם ושירה, אבישג מקצוע רופאה');
