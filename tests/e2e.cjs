@@ -1,0 +1,197 @@
+// בדיקת קצה לקצה מול vite preview, עם שרת מדומה במקום Supabase.
+// הרצה: npm run build && npm run preview & node tests/e2e.cjs
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+
+const BASE = process.env.BASE || 'http://localhost:4173';
+const SHOTS = path.join(__dirname, 'shots');
+const demo = JSON.parse(fs.readFileSync(path.join(__dirname, 'demo.json'), 'utf8'));
+const NETA = demo.people.find((p) => p.name === 'נטע').id;
+const NOA = demo.people.find((p) => p.name === 'נועה').id;
+const stub = (name) => { const f = path.join(__dirname, 'stubs', name); return fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : ''; };
+
+let fail = 0;
+const ok = (cond, what) => { console.log((cond ? 'עבר  ' : 'נכשל ') + what); if (!cond) fail++; };
+
+// שרת מדומה: עץ אחד בזיכרון, משותף לכל ה"מכשירים" בבדיקה
+function cloud() {
+  const trees = { demo: { tree: demo.tree, people: JSON.parse(JSON.stringify(demo.people)) } };
+  const photos = {};
+  const calls = [];
+  const handle = (fn, b) => {
+    calls.push(fn);
+    if (fn === 'ets_create_tree') { trees.fam = { tree: { name: b.p_name, is_demo: false }, people: [] }; return { code: 'fam12345', name: b.p_name }; }
+    const t = trees[b.p_code === 'fam12345' ? 'fam' : b.p_code];
+    if (!t) return { error: 'ets: tree not found' };
+    if (fn === 'ets_load') return t;
+    if (fn === 'ets_save_person') {
+      const i = t.people.findIndex((p) => p.id === b.p.id);
+      if (i >= 0) t.people[i] = b.p; else t.people.push(b.p);
+      if (b.p.partner_id) { const q = t.people.find((p) => p.id === b.p.partner_id); if (q) q.partner_id = b.p.id; }
+      return b.p;
+    }
+    if (fn === 'ets_delete_person') { if (!b.p_restore) t.people = t.people.filter((p) => p.id !== b.p_id); return { ok: true }; }
+    if (fn === 'ets_set_photo') { photos[b.p_id] = b.p_data; const p = t.people.find((x) => x.id === b.p_id); p.has_photo = true; p.photo_v = Date.now(); return { photo_v: p.photo_v }; }
+    if (fn === 'ets_get_photos') return b.p_ids.filter((id) => photos[id]).map((id) => ({ id, data: photos[id] }));
+    return { error: 'unknown' };
+  };
+  return { handle, calls, trees };
+}
+
+async function device(browser, srv, viewport, opts = {}) {
+  const ctx = await browser.newContext({ viewport, locale: 'he-IL', deviceScaleFactor: 1, ...opts });
+  await ctx.route('**/rest/v1/rpc/*', async (route) => {
+    const fn = route.request().url().split('/').pop();
+    const out = srv.handle(fn, route.request().postDataJSON());
+    if (out && out.error) return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: out.error }) });
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(out) });
+  });
+  await ctx.route('https://appofapp-gh.vercel.app/*', (route) => {
+    const name = route.request().url().split('/').pop();
+    route.fulfill({ status: 200, contentType: 'application/javascript', body: stub(name) });
+  });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return { ctx, page, errors };
+}
+const noSideScroll = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll('.card-name, .strip-title, .panel-rel, .opt, h1')].filter((e) => e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).textOverflow !== 'ellipsis').length);
+
+(async () => {
+  fs.mkdirSync(SHOTS, { recursive: true });
+  const browser = await chromium.launch();
+  const srv = cloud();
+
+  // 1. כריכה ופתיחה
+  const A = await device(browser, srv, { width: 1440, height: 900 });
+  await A.page.goto(BASE + '/#/');
+  await A.page.waitForTimeout(5000);
+  await A.page.screenshot({ path: path.join(SHOTS, 'cover-1440.png') });
+  ok(await A.page.evaluate(() => document.documentElement.scrollHeight <= window.innerHeight + 1), 'הכריכה במסך אחד, בלי גלילה');
+  await A.page.goto(BASE + '/#/open');
+  await A.page.waitForSelector('.open-lead h1');
+  await A.page.screenshot({ path: path.join(SHOTS, 'open-1440.png') });
+
+  // 2. עץ לדוגמה: קריאה בלבד, קרבה וקו
+  await A.page.getByRole('button', { name: 'עץ לדוגמה' }).click();
+  await A.page.waitForSelector('.card');
+  ok((await A.page.locator('.card').count()) === 24, 'העץ לדוגמה מציג 24 אנשים');
+  await A.page.locator('.who-me select').selectOption(NETA);
+  await A.page.waitForTimeout(600);
+  ok((await A.page.locator('.strip-title').innerText()).startsWith('5'), 'הכותרת מחושבת: 5 ילדים של בני דודים');
+  ok((await A.page.locator(`.card[data-id="${NOA}"] .card-rel`).innerText()) === 'בת של בן דוד', 'נועה היא "בת של בן דוד"');
+  await A.page.getByRole('button', { name: 'כל העץ' }).click();
+  await A.page.waitForTimeout(600);
+  await A.page.locator(`.card[data-id="${NOA}"]`).click();
+  await A.page.waitForSelector('.panel');
+  await A.page.waitForTimeout(700);
+  ok((await A.page.locator('.lines .hot').count()) >= 4, 'הקו ביני לבין נועה מסומן');
+  ok((await A.page.locator('.chain li').count()) === 6, 'שרשרת הקשר: אני, אמא, סבא או סבתא, דודה, בן דוד, נועה');
+  ok((await A.page.locator('.panel .chip:not([disabled])').count()) === 0 && (await A.page.locator('.adds').count()) === 0, 'בעץ לדוגמה אין עריכה');
+  await A.page.screenshot({ path: path.join(SHOTS, 'tree-1440.png') });
+  ok(await overflowing(A.page) === 0, 'אין טקסט שבורח ממסגרת בעץ');
+  // דורות: למעלה ולמטה
+  await A.page.locator('.panel-x').click();
+  await A.page.getByRole('button', { name: 'דור אחד למעלה' }).click();
+  await A.page.waitForTimeout(600);
+  const g1 = await A.page.locator('.rail-gen[aria-current]').innerText();
+  await A.page.getByRole('button', { name: 'דור אחד למטה' }).click();
+  await A.page.waitForTimeout(600);
+  const g2 = await A.page.locator('.rail-gen[aria-current]').innerText();
+  ok(g1 !== g2, `עולים ויורדים בדורות (${g1.split('\n')[0]} ואז ${g2.split('\n')[0]})`);
+  // גלגלת: הגדלה
+  const before = await A.page.locator('.stage').evaluate((e) => e.style.transform);
+  await A.page.mouse.move(600, 500); await A.page.mouse.wheel(0, -400);
+  await A.page.mouse.down(); await A.page.mouse.move(700, 560, { steps: 4 }); await A.page.mouse.up();
+  ok(before !== await A.page.locator('.stage').evaluate((e) => e.style.transform), 'גלגלת מגדילה וגרירה מזיזה');
+  ok((await A.page.locator('aside.panel').count()) === 0, 'גרירה לא פותחת כרטיס בטעות');
+
+  // 3. עץ חדש: מצב ריק, הוספה מהירה, תמונה, ומכשיר שני
+  await A.page.goto(BASE + '/#/open');
+  await A.page.evaluate(() => { localStorage.clear(); });
+  await A.page.reload();
+  await A.page.getByLabel('שם העץ').fill('משפחת בדיקה');
+  await A.page.getByRole('button', { name: 'פתיחת עץ' }).click();
+  await A.page.waitForSelector('.first');
+  await A.page.screenshot({ path: path.join(SHOTS, 'empty-1440.png') });
+  await A.page.getByLabel('השם שלך').fill('ענת');
+  await A.page.getByRole('button', { name: 'התחלה' }).click();
+  await A.page.locator('.card').first().click();
+  await A.page.getByRole('button', { name: 'ילדים', exact: true }).click();
+  await A.page.locator('.add-form input').fill('דנה 12.3.2015, יואב 2018, נועה');
+  await A.page.locator('.add-form button[type=submit]').click();
+  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 4);
+  ok(true, 'הוספה מהירה: שלושה ילדים בשורה אחת');
+  await A.page.waitForFunction(() => document.querySelector('.bar-status')?.textContent === 'נשמר');
+  ok(srv.trees.fam.people.length === 4 && srv.trees.fam.people.some((p) => p.birth_date === '2015-03-12'), 'נשמר בענן, כולל תאריך הלידה');
+  const dana = srv.trees.fam.people.find((p) => p.name === 'דנה').id;
+  await A.page.locator(`.card[data-id="${dana}"]`).click();
+  ok((await A.page.locator('.panel-rel').innerText()).includes('בן/בת'), 'בלי לשון פנייה הקשר מוצג "בן/בת"');
+  await A.page.getByRole('button', { name: 'בת', exact: true }).click();
+  await A.page.waitForFunction(() => document.querySelector('.panel-rel')?.textContent === 'בשבילך: בת');
+  ok(/^בת \d+$/.test(await A.page.locator('.panel-age').innerText()), 'הגיל מחושב מתאריך הלידה: ' + await A.page.locator('.panel-age').innerText());
+  const png = Buffer.from((await A.page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 500; const x = c.getContext('2d'); x.fillStyle = '#c9b8a4'; x.fillRect(0, 0, 400, 500); x.fillStyle = '#6b4f3a'; x.beginPath(); x.arc(200, 210, 110, 0, 7); x.fill(); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
+  await A.page.locator('.panel input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
+  await A.page.waitForSelector('.panel-photo img');
+  ok(srv.calls.includes('ets_set_photo'), 'התמונה הוקטנה ונשלחה לענן');
+  // מחיקה עם אישור וביטול
+  const yoav = srv.trees.fam.people.find((p) => p.name === 'יואב').id;
+  await A.page.locator(`.card[data-id="${yoav}"]`).click();
+  A.page.once('dialog', (d) => d.accept());
+  await A.page.getByRole('button', { name: 'מחיקה' }).click();
+  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 3);
+  await A.page.locator('.toast button').click();
+  await A.page.waitForFunction(() => document.querySelectorAll('.card').length === 4);
+  ok(true, 'מחיקה מבקשת אישור, ואפשר לבטל אותה');
+  await A.page.waitForFunction(() => document.querySelector('.bar-status')?.textContent === 'נשמר');
+
+  // מכשיר שני ונקי, נייד, נכנס מקישור ההזמנה
+  const B = await device(browser, srv, { width: 390, height: 844 }, { isMobile: true, hasTouch: true });
+  await B.page.goto(BASE + '/#/join/fam12345');
+  await B.page.waitForSelector('.card');
+  ok((await B.page.locator('.card').count()) === 4, 'מכשיר שני רואה את מה שנשמר במכשיר הראשון');
+  ok(!(await B.page.url()).includes('fam12345'), 'קוד העץ נמחק משורת הכתובת');
+  await B.page.waitForSelector('.card-photo img');
+  ok(true, 'התמונה מגיעה גם למכשיר השני');
+  ok(await noSideScroll(B.page), 'נייד: בלי גלילה אופקית בעץ');
+
+  // נייד: העץ לדוגמה, כרטיס ומשחק
+  await B.page.evaluate(() => { localStorage.setItem('ets.code', 'demo'); });
+  await B.page.goto(BASE + '/#/tree'); await B.page.reload();
+  await B.page.waitForSelector('.card');
+  await B.page.locator('.who-me select').selectOption(NETA);
+  await B.page.waitForTimeout(700);
+  await B.page.screenshot({ path: path.join(SHOTS, 'tree-390.png') });
+  await B.page.locator(`.card[data-id="${NETA}"]`).tap();
+  await B.page.waitForSelector('.panel');
+  await B.page.waitForTimeout(400);
+  await B.page.screenshot({ path: path.join(SHOTS, 'panel-390.png') });
+  ok(await noSideScroll(B.page), 'נייד: בלי גלילה אופקית עם כרטיס פתוח');
+  await B.page.goto(BASE + '/#/who');
+  await B.page.waitForSelector('.game');
+  await B.page.screenshot({ path: path.join(SHOTS, 'who-empty-390.png') });
+  await B.page.goto(BASE + '/#/open'); await B.page.waitForSelector('.open-lead h1');
+  await B.page.screenshot({ path: path.join(SHOTS, 'open-390.png'), fullPage: true });
+  ok(await noSideScroll(B.page), 'נייד: בלי גלילה אופקית בפתיחה');
+  await B.page.goto(BASE + '/#/'); await B.page.waitForTimeout(5000);
+  await B.page.screenshot({ path: path.join(SHOTS, 'cover-390.png') });
+
+  // 4. משחק "מי זה" במחשב, בעץ של הבדיקה (יש בו תמונה אחת, מוסיפים שנייה)
+  const noa = srv.trees.fam.people.find((p) => p.name === 'נועה').id;
+  await A.page.locator(`.card[data-id="${noa}"]`).click();
+  await A.page.locator('.panel input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
+  await A.page.waitForSelector('.panel-photo img');
+  await A.page.goto(BASE + '/#/who');
+  await A.page.waitForSelector('.game-options');
+  await A.page.locator('.opt').first().click();
+  await A.page.waitForSelector('.game-reveal');
+  await A.page.screenshot({ path: path.join(SHOTS, 'who-1440.png') });
+  ok((await A.page.locator('.game-score').innerText()).includes('מתוך 1'), 'המשחק סופר תשובות ומגלה את הקשר');
+
+  ok(A.errors.length + B.errors.length === 0, 'אין שגיאות בדפדפן ' + [...A.errors, ...B.errors].join(' | '));
+  await browser.close();
+  console.log(fail ? `\n${fail} בדיקות נכשלו` : '\nכל הבדיקות עברו');
+  process.exit(fail ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
