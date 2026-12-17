@@ -32,7 +32,7 @@ export function parseBirth(text: string): { date: string; approx: boolean } | nu
 export const birthText = (p: { birth_date: string | null; birth_approx?: boolean }) => (!p.birth_date ? '' : p.birth_approx ? p.birth_date.slice(0, 4) : showDate(p.birth_date));
 export const showDate = (v: string) => { const [y, m, d] = v.split('-').map(Number); return `${d}.${m}.${y}`; };
 
-type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives' | 'job' | 'grand' | 'grandOf' | 'uncle' | 'cousin';
+type Kind = 'married' | 'kids' | 'kidsOf' | 'childOf' | 'sibling' | 'lives' | 'job' | 'grand' | 'grandOf' | 'great' | 'uncle' | 'cousin';
 const JOB = new Set(['מקצוע', 'המקצוע', 'מקצועו', 'מקצועה', 'במקצועו', 'במקצועה', 'במקצוע']);
 /** og: לשון הפנייה של מי שנמנים אחרי המילה ("אחיות": בנות). raw: השם מגיע בלי ל' בראשו. */
 interface Open { kind: Kind; subject: Person | null; gender: Gender; args: string[]; og?: Gender; raw?: boolean }
@@ -208,6 +208,31 @@ export function parseStory(rawText: string, existing: Person[], ids: Map<string,
       if (o.gender) s.gender = o.gender;
       touch(s); others.forEach((x) => { if (o.og) x.gender = o.og; touch(x); sibs.push([s, x]); }); subject = s;
       lines.push(`האחים והאחיות של ${s.name}: ${others.map((p) => p.name).join(', ')}`);
+    } else if (o.kind === 'great') {
+      // נין של Y: X הוא ילד של נכד של Y. הנכד נלקח מהעץ, או מה שנאמר אחרי "דרך". הילד של Y שביניהם מתקבל רק אם הוא חד-משמעי.
+      const cutAt = o.args.indexOf('דרך');
+      const root = list(cutAt >= 0 ? o.args.slice(0, cutAt) : o.args).map(get).find((p): p is Person => !!p && p !== s) ?? null;
+      if (!s || !root) return;
+      if (o.gender) s.gender = o.gender;
+      touch(s); subject = s;
+      const kidsOfP = (p: Person) => [...byId.values()].filter((c) => c.id !== s.id && (c.parent_a === p.id || c.parent_b === p.id));
+      const viaWords = cutAt >= 0 ? o.args.slice(cutAt + 1).filter((w) => w !== ',' && !FILL.has(w)).slice(0, 3) : [];
+      const grandKids = kidsOfP(root).flatMap(kidsOfP);
+      const gc = viaWords.length ? byName.get(viaWords.join(' ')) ?? null : grandKids.length === 1 ? grandKids[0] : null;
+      if (!gc || gc.id === root.id) {
+        unknown.push(grandKids.length > 1 ? `${s.name} נין של ${root.name}: דרך מי? מוסיפים "דרך" ואת ההורה שלו, למשל "${s.name} נין של ${root.name} דרך ${grandKids[0].name}"` : `כדי למקם את ${s.name} כנין של ${root.name} צריך לומר דרך מי, למשל "${s.name} נין של ${root.name} דרך ..."`);
+        return;
+      }
+      // הילד של Y שביניהם: מתוך ההורים של הנכד, או הילד היחיד של Y כשלנכד אין הורים
+      const parents = [gc.parent_a, gc.parent_b].map((id) => (id ? byId.get(id) : undefined)).filter((p): p is Person => !!p);
+      const mid = parents.find((p) => p.parent_a === root.id || p.parent_b === root.id) ?? (!parents.length && kidsOfP(root).length === 1 ? kidsOfP(root)[0] : null);
+      if (!mid) {
+        unknown.push(`${s.name} נין של ${root.name}: כדי לחבר את ${gc.name} לילד של ${root.name} צריך לומר את שמו`);
+        return;
+      }
+      if (!parents.length) setParents(gc, [mid]);
+      setParents(s, [gc]); touch(gc);
+      lines.push(`${s.name}: ${s.gender === 'f' ? 'נינה' : 'נין'} של ${root.name}, דרך ${gc.name}`);
     } else if (o.kind === 'grand' || o.kind === 'grandOf') {
       // סבא או סבתא נמצאים שני דורות מעל הנכד, ולכן צריך לדעת מי ההורה שביניהם
       const cutAt = o.args.indexOf('מצד');
@@ -437,6 +462,7 @@ export function parseStory(rawText: string, existing: Person[], ids: Map<string,
     if ((w === 'דוד' || w === 'דודה') && next === 'של' && !known(`${buf[buf.length - 1] ?? ''} ${w}`)) { start('uncle', w === 'דודה' ? 'f' : 'm', true); i++; continue; }
     if (['סבא', 'סבתא', 'סב'].includes(w) && next === 'של') { start('grand', w === 'סבתא' ? 'f' : 'm', true); i++; continue; }
     if (['נכד', 'נכדה', 'הנכד', 'הנכדה'].includes(w) && next === 'של') { start('grandOf', w.endsWith('ה') ? 'f' : 'm', true); i++; continue; }
+    if (['נין', 'נינה', 'הנין', 'הנינה'].includes(w) && next === 'של') { start('great', w.endsWith('ה') ? 'f' : 'm', true); i++; continue; }
     if (['אמא', 'אימא', 'אבא'].includes(w) && next === 'של') { start('kidsOf', w === 'אבא' ? 'm' : 'f', true); i++; continue; }
     if (KIDS.has(w)) {
       dropFill(FILL);
