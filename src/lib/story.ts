@@ -70,6 +70,17 @@ export function partnerGenders(text: string): [string, Gender][] {
   for (const m of text.matchAll(new RegExp(`${NAME} (?:הוא|היא) (בן|בת) הזוג של ${NAME}`, 'g'))) out.push([m[1], m[2] === 'בת' ? 'f' : 'm']);
   return out;
 }
+/** שמות פרטיים נפוצים, לניחוש מין כשהטקסט לא כתב אותו. הניחוש מסומן בסיכום לאישור, ולא נשמר כעובדה בלי אישור. */
+const FEMALE_NAMES = new Set(['ענת','אבישג','יפעת','תמר','נועה','מיכל','שירה','רות','מירב','דנה','יעל','ליאור','הדס','אורה','שרה','רחל','לאה','מירי','ענבל','טל','אביגיל','נירית','רונית','הילה','סיגל','ורד','אסתר','יהודית','שולמית','מרים','אלה','ליהי','שני','נעמי','אורנה','רבקה','חנה','דפנה','אסנת','כרמל','אילנה','ציפורה','פנינה','גלית','מורן','אורית']);
+const MALE_NAMES = new Set(['נתן','יוני','מושון','יוהד','עילאי','לוטם','דוד','משה','אבי','יוסי','רון','אורי','גיל','דניאל','יוסף','עומר','איתי','אלון','אריאל','ניר','ברק','בני','שמעון','מתן','צבי','יעקב','יצחק','אברהם','אהרון','שלמה','אליהו','מאיר','חיים','אלי','אילן','רועי','ערן']);
+/** מין לפי השם הפרטי בלבד. מחזיר null כשלא ברור. */
+export function genderByName(name: string): Gender {
+  const first = name.trim().split(/\s+/)[0] ?? '';
+  if (FEMALE_NAMES.has(first) && !MALE_NAMES.has(first)) return 'f';
+  if (MALE_NAMES.has(first) && !FEMALE_NAMES.has(first)) return 'm';
+  return null;
+}
+
 export function normalizeMates(text: string): string {
   let t = text;
   // "בן הזוג של יוני הוא מושון" / "בת הזוג של יוני היא מושון" → "מושון נשוי ליוני"
@@ -481,6 +492,8 @@ export function parseStory(rawText: string, existing: Person[], ids: Map<string,
   }
 
   const people = [...byId.values()];
+  // מין שלא נכתב בטקסט: ניחוש לפי השם הפרטי, מסומן בסיכום לאישור
+  for (const id of added) { const q = byId.get(id); if (q && !q.gender) { const g = genderByName(q.name); if (g) { q.gender = g; lines.push(`${q.name}: ${g === 'f' ? 'נקבה' : 'זכר'} לפי השם, לאישור`); } } }
   // מין שנכתב במפורש במילה "בן/בת הזוג" גובר על ברירת המחדל של בן הזוג
   for (const [name, g] of partnerGenders(rawText)) { const q = people.find((x) => x.name === name); if (q && q.gender !== g) { q.gender = g; touch(q); } }
   return { people, changed: people.filter((p) => touched.has(p.id) || added.includes(p.id)), added, lines, unknown: [...new Set(unknown)], first };
