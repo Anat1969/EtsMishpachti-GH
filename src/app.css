@@ -348,3 +348,7 @@ input.card-age, input.card-job { font-size: 12px; }
 .chip .swatch { margin-inline-end: 2px; }
 .idiot { font-size: 13px; margin: 6px 0 0; color: var(--ink-soft); }
 @media (max-width: 700px) { .bar-find .mic { display: none; } .bar .bar-nav a { padding: 6px 6px; font-size: 14px; } .bar-status { display: none; } .find-list { position: fixed; top: 50px; inset-inline: 8px; width: auto; } }
+
+/* הצבע ממוקף אידיוטים: פס בתחתית הכרטיס. צורה אחרת מקו המסלול ומנקודת יום ההולדת, כדי שלא יתבלבלו */
+.card { position: relative; }
+.card-hue { position: absolute; inset: auto 0 0 0; height: 6px; pointer-events: none; }
