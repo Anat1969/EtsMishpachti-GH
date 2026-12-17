@@ -343,3 +343,6 @@ input.card-age, input.card-job { font-size: 12px; }
 
 /* הכרטיס הנערך: טבעת שחורה מלאה, כדי לראות מיד מה נערך */
 .card[data-ed] { box-shadow: 0 0 0 3px var(--ink), var(--shadow-2); }
+
+/* תמונת מקום לאדם בלי תמונה: שקופה, בלי רקע, ממורכזת במסגרת */
+.card-ph { width: 100%; height: 100%; object-fit: contain; background: transparent; }

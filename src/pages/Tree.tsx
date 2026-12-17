@@ -4,6 +4,7 @@ import { blank, type Person } from '../lib/api';
 import { ageOf, ageText, childrenOf, cousinsKids, daysToBirthday, indexOf, parentsOf, parseQuick, pathBetween, relation } from '../lib/kin';
 import { CARD_H, CARD_W, layoutTree } from '../lib/layout';
 import { photoOf, shrink, usePhotoTick } from '../lib/photos';
+import { placeholderUrl } from '../lib/placeholder';
 import { Mic } from './Mic';
 import { IdCard } from './IdCard';
 import { hebDate, type Extra } from '../lib/idcard';
@@ -474,7 +475,7 @@ export function Tree() {
                 data-draft={!baseIds.has(p.id) || undefined} data-me={p.id === me || undefined} data-sel={p.id === sel || undefined} data-ed={ed?.id === p.id || undefined} data-path={onPath.has(p.id) || undefined}
                 onClick={() => { if (!can) pick(p.id); else if (!dragged.current) { setSel(p.id); focusPerson(p.id, EDIT_K); } }} aria-label={`${p.name}${rel ? ', ' + rel : ''}`}>
                 <span className="card-photo" onClick={can ? (e) => { e.stopPropagation(); if (!dragged.current) { photoFor.current = p.id; fileIn.current?.click(); } } : undefined}>
-                  {img ? <img src={img} alt="" draggable={false} /> : <span className="card-init">{initials(p.name)}</span>}
+                  {img ? <img src={img} alt="" draggable={false} /> : <img className="card-ph" src={placeholderUrl(p)} alt="" draggable={false} />}
                   {bd !== null && bd <= 7 && <span className="card-bday" title="יום הולדת השבוע" />}
                   {can && <span className="card-cam">{dropId === p.id ? 'לשחרר כאן' : img ? 'החלפת תמונה' : 'הוספת תמונה'}</span>}
                 </span>
