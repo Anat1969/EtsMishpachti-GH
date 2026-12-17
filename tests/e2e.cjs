@@ -241,15 +241,18 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok(true, 'הדבקת תמונה כשהעכבר על אדם שומרת אותה');
   // עריכת המבנה בעץ: הוספה, העברה בגרירה, ניתוק ומחיקה
   await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(500);
-  await slot('נתן').getByRole('button', { name: '+ מתחת' }).click();
+  await slot('נתן').hover();
+  await slot('נתן').getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).hover(); await B.page.waitForTimeout(200);
+  await B.page.screenshot({ path: path.join(SHOTS, 'plus-1440.png') });
+  await slot('נתן').getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).click();
   await B.page.locator('input.card-name').fill('תמר'); await B.page.keyboard.press('Enter');
   await slot('תמר').waitFor(); await B.page.waitForTimeout(400);
-  ok(by('תמר') && by('תמר').parent_a === by('נתן').id && by('תמר').parent_b === by('ענת').id, 'עריכה בעץ: "+ מתחת" מוסיף ילד לשני ההורים, והשם נפתח להקלדה');
-  await slot('יפעת כהן').getByRole('button', { name: '+ ליד' }).click();
-  await B.page.getByRole('menuitem', { name: 'בן או בת זוג' }).click();
+  ok(by('תמר') && by('תמר').parent_a === by('נתן').id && by('תמר').parent_b === by('ענת').id, 'ידית "+ ילד" מתחת לכרטיס מוסיפה ילד לשני ההורים, והשם נפתח להקלדה');
+  await slot('יפעת כהן').hover();
+  await slot('יפעת כהן').getByRole('button', { name: /^הוספת בן או בת זוג/ }).click();
   await B.page.locator('input.card-name').fill('דני'); await B.page.keyboard.press('Enter');
   await slot('דני').waitFor(); await B.page.waitForTimeout(400);
-  ok(by('דני').partner_id === by('יפעת כהן').id, 'עריכה בעץ: "+ ליד" מוסיף בן או בת זוג');
+  ok(by('דני').partner_id === by('יפעת כהן').id, 'ידית "+ בן/בת זוג" לצד הכרטיס מוסיפה בן או בת זוג');
   await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
   const drag = async (from, to) => {
     const a = await slot(from).locator('.card-photo').boundingBox();
@@ -274,6 +277,26 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
   await B.page.screenshot({ path: path.join(SHOTS, 'edit-1440.png') });
   await B.page.getByRole('button', { name: 'תצוגה', exact: true }).click();
+  // ידיות ההוספה פועלות גם במצב תצוגה: אח בלי הורים בעץ מקבל הורה זמני
+  await slot('דני').hover();
+  ok((await slot('דני').getByRole('button', { name: /^הוספת בן או בת זוג/ }).count()) === 0, 'למי שיש בן זוג אין ידית "+ בן/בת זוג"');
+  await slot('דני').getByRole('button', { name: /^הוספת אח או אחות/ }).click();
+  await B.page.locator('input.card-name').fill('רונן'); await B.page.keyboard.press('Enter');
+  await slot('רונן').waitFor(); await B.page.waitForTimeout(400);
+  ok(by('ההורים של דני') && by('רונן').parent_a === by('ההורים של דני').id && by('דני').parent_a === by('ההורים של דני').id, 'ידית "+ אח/ות" במצב תצוגה: אח נוסף, ומעליו הורה זמני שמחבר');
+  await slot('רונן').hover();
+  await slot('רונן').getByRole('button', { name: /^הוספת הורה/ }).click();
+  await B.page.locator('input.card-name').fill('אסתר'); await B.page.keyboard.press('Enter');
+  await slot('אסתר').waitFor(); await B.page.waitForTimeout(400);
+  ok(by('רונן').parent_b === by('אסתר').id && by('דני').parent_b === by('אסתר').id, 'ידית "+ הורה" מעל הכרטיס מוסיפה הורה שני לכל האחים');
+  // הניסוח שלא הובן: בקשה חופשית להוסיף אחיות
+  await B.page.locator('.tell').click();
+  await B.page.locator('textarea.story-text').fill('תוסיף 2 אחיות לענת אבישג ויפעת כהן, ולנתן יש אחות מיכל');
+  await B.page.waitForTimeout(1500);
+  const free = await B.page.locator('.story-got').innerText();
+  ok(free.includes('האחים והאחיות של ענת: אבישג, יפעת כהן') && free.includes('האחים והאחיות של נתן: מיכל'), 'הסיפור מבין בקשה חופשית: "תוסיף 2 אחיות ל..." ו"ל... יש אחות"');
+  await B.page.screenshot({ path: path.join(SHOTS, 'free-1440.png') });
+  await B.page.locator('.story .panel-x').click();
   await B.page.setViewportSize({ width: 390, height: 844 }); await B.page.waitForTimeout(300);
   await B.page.locator('.tell').tap();
   await B.page.locator('textarea.story-text').fill('אבישג נשואה לדן עם 2 ילדים נועם ושירה, אבישג מקצוע רופאה');

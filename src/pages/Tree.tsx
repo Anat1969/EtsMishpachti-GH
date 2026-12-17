@@ -49,6 +49,7 @@ export function Tree() {
   const dragged = useRef(false);
   // עריכה בתוך העץ: לוחצים על מסגרת וכותבים. תמונה נכנסת בלחיצה, בגרירה או בהדבקה
   const [editOn, setEditOn] = useState(false);
+  const [act, setAct] = useState<string | null>(null); // הכרטיס שסביבו מוצגות ידיות ההוספה
   const [ed, setEd] = useState<{ id: string; f: 'name' | 'birth' | 'job' } | null>(null);
   const [dropId, setDropId] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -169,7 +170,7 @@ export function Tree() {
     };
     const down = (e: PointerEvent) => {
       const t = e.target as HTMLElement;
-      if (t.closest('.panel, .rail, .tools, .strip, .toast, .menu, .card-acts, input')) return;
+      if (t.closest('.panel, .rail, .tools, .strip, .toast, .menu, .plus, .card-del, input')) return;
       // במצב עריכה גרירה שמתחילה על כרטיס מזיזה את הכרטיס, ולא את המסך
       const slot = editRef.current && !t.closest('.card-tell') ? t.closest<HTMLElement>('.card-slot[data-can]') : null;
       card = slot?.dataset.pid ?? null; cardName = slot?.querySelector('.card-name')?.textContent ?? ''; over = null;
@@ -265,8 +266,13 @@ export function Tree() {
     let q: Person;
     if (kind === 'child') { q = blank({ name: 'חדש', parent_a: p.id, parent_b: p.partner_id }); s.saveMany([q]); }
     else if (kind === 'sibling') {
-      if (!p.parent_a && !p.parent_b) { setNote(`כדי להוסיף אח או אחות ל${p.name} צריך קודם הורה. לוחצים "+ מעל", ואז שוב "+ ליד".`); return; }
-      q = blank({ name: 'חדש', parent_a: p.parent_a, parent_b: p.parent_b }); s.saveMany([q]);
+      if (!p.parent_a && !p.parent_b) {
+        // אין הורים בעץ: נוסף הורה זמני שמחזיק את האחים יחד, כמו במנוע הסיפור
+        const par = blank({ name: `ההורים של ${p.name}` });
+        q = blank({ name: 'חדש', parent_a: par.id });
+        s.saveMany([par, q, { ...p, parent_a: par.id }]);
+        setNote(`נוסף הורה זמני מעל ${p.name}, כדי לחבר את האחים. אפשר לשנות לו את השם.`);
+      } else { q = blank({ name: 'חדש', parent_a: p.parent_a, parent_b: p.parent_b }); s.saveMany([q]); }
     } else if (kind === 'partner') {
       if (p.partner_id) { setNote(`ל${p.name} כבר יש בן או בת זוג בעץ.`); return; }
       q = blank({ name: 'חדש', partner_id: p.id });
@@ -358,7 +364,7 @@ export function Tree() {
           )}
         </h1>
         <p className="strip-sub">
-          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס אל כרטיס אחר כדי להעביר אותו. מתחת לכל כרטיס: הוספה ומחיקה.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. הספירה לפי מה שהוזן עד עכשיו.' : 'לחיצה על אדם פותחת את הפרטים שלו.'}
+          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס אל כרטיס אחר כדי להעביר אותו. סביב כל כרטיס: + הורה, + ילד, + אח, + בן זוג.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. סביב הכרטיס: + להוספת הורה, ילד, אח או בן זוג.' : s.readOnly ? 'לחיצה על אדם פותחת את הפרטים שלו.' : 'לחיצה על אדם פותחת את הפרטים שלו. סביב הכרטיס: + להוספת הורה, ילד, אח או בן זוג.'}
         </p>
       </div>
 
@@ -388,7 +394,7 @@ export function Tree() {
                 onBlur={(e) => { if (edRef.current === p.id) saveCell(p, f, e.target.value); }} />
             );
             return (
-              <div key={p.id} className="card-slot" data-pid={p.id} data-can={can || undefined} style={{ left: at.x, top: at.y }} onPointerEnter={() => { hover.current = p.id; }}
+              <div key={p.id} className="card-slot" data-pid={p.id} data-can={can || undefined} style={{ left: at.x, top: at.y }} data-act={(canTell && act === p.id && !ed) || undefined} onPointerEnter={() => { hover.current = p.id; if (canTell) setAct(p.id); }}
                 onDragOver={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); if (dropId !== p.id) setDropId(p.id); } : undefined}
                 onDragLeave={canTell ? () => setDropId(null) : undefined}
                 onDrop={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); setDropId(null); putPhoto(p.id, e.dataTransfer.files?.[0]); } : undefined}>
@@ -407,14 +413,15 @@ export function Tree() {
                 <span className="card-rel">{rel || ' '}</span>
               </div>
                 
-              {can && (
-                <div className="card-acts" aria-label={`עריכת המבנה: ${p.name}`}>
-                  <button type="button" onClick={() => addNear(p, 'parent')}>+ מעל</button>
-                  <button type="button" onClick={() => addNear(p, 'child')}>+ מתחת</button>
-                  <button type="button" onClick={(e) => setMenu({ x: e.clientX, y: e.clientY, title: `מי נוסף ליד ${p.name}?`, items: [{ label: 'בן או בת זוג', run: () => addNear(p, 'partner') }, { label: 'אח או אחות', run: () => addNear(p, 'sibling') }] })}>+ ליד</button>
-                  <button type="button" className="danger" onClick={() => del(p)}>מחיקה</button>
-                </div>
+              {canTell && act === p.id && !ed && (
+                <>
+                  {!(p.parent_a && p.parent_b) && <button type="button" className="plus plus-up" aria-label={`הוספת הורה ל${p.name}`} onClick={() => addNear(p, 'parent')}><b>+</b>הורה</button>}
+                  <button type="button" className="plus plus-down" aria-label={`הוספת ילד או ילדה ל${p.name}`} onClick={() => addNear(p, 'child')}><b>+</b>ילד/ה</button>
+                  <button type="button" className="plus plus-sib" aria-label={`הוספת אח או אחות ל${p.name}`} onClick={() => addNear(p, 'sibling')}><b>+</b>אח/ות</button>
+                  {!p.partner_id && <button type="button" className="plus plus-mate" aria-label={`הוספת בן או בת זוג ל${p.name}`} onClick={() => addNear(p, 'partner')}><b>+</b>בן/בת זוג</button>}
+                </>
               )}
+              {can && <button type="button" className="card-del" aria-label={`מחיקה: ${p.name}`} onClick={() => del(p)}>מחיקה</button>}
               {canTell && (
                 <button type="button" className="card-tell" aria-label={`ספרו על ${p.name}`} title={`ספרו על ${p.name}`} onClick={() => { if (!dragged.current) tell(p.id); }}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M8 7v4a4 4 0 008 0V7a4 4 0 00-8 0zM5 11a7 7 0 0014 0M12 18v3" /></svg>
@@ -525,7 +532,7 @@ export function Tree() {
             </div>
           )}
           {draft.unknown.map((u) => <p key={u} className="err">לא הבנתי: {u}</p>)}
-          <p className="story-how">המילים שהעץ מבין: <b>נשואה ל</b>, <b>ילדים</b>, <b>בת של</b>, <b>בן של</b>, <b>אחות של</b>, <b>אח של</b>, <b>אבא של</b>, <b>אמא של</b>, <b>סבא של</b>, <b>סבתא של</b>, <b>נכד של</b>, <b>גרים ב</b>, <b>מקצוע</b>, <b>עובדת כ</b>, ותאריך לידה אחרי השם.</p>
+          <p className="story-how">מספרים בחופשיות, למשל: <b>תוסיף 2 אחיות לענת, אבישג ויפעת</b>. <b>לענת יש בעל נתן ושלושה ילדים</b>. <b>ההורים של ענת הם יהודית ועובדיה</b>. <b>נתן הוא הבעל של ענת</b>. העץ מבין גם: נשואה ל, בת של, אחות של, סבא של, נכד של, דוד של, בן דוד של, גרים ב, מקצוע, ותאריך לידה אחרי השם.</p>
           <button type="button" className="btn lead story-go" disabled={!draft.changed.length} onClick={commit}>
             {draft.changed.length ? <>הוספה לעץ: <span className="num">{draft.added.length}</span> אנשים חדשים</> : 'הוספה לעץ'}
           </button>
