@@ -239,7 +239,8 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   };
   await dropOn('יוהד', 'drop');
   ok(true, 'גרירת קובץ תמונה אל הכרטיס שומרת אותה');
-  await slot('עילאי').hover();
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
+  await slot('עילאי').locator('.card-name').click(); await B.page.keyboard.press('Escape'); await B.page.waitForTimeout(300);
   await dropOn('עילאי', 'paste');
   ok(true, 'הדבקת תמונה כשהעכבר על אדם שומרת אותה');
   // עריכת המבנה בעץ: הוספה, העברה בגרירה, ניתוק ומחיקה
@@ -303,7 +304,14 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   const zBefore = await stageT();
   await B.page.mouse.move(600, 500); await B.page.mouse.wheel(0, -300); await B.page.waitForTimeout(300);
   ok((await stageT()) === zBefore, 'בזמן עריכה גלגלת העכבר לא משנה זום');
+  // לחיצה על שם בכרטיס בעריכה מתקרבת אליו ומסמנת אותו כנערך
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(500);
+  await slot('נתן').locator('.card-name').click(); await B.page.waitForTimeout(500);
+  const edK = await B.page.evaluate(() => Number((document.querySelector('.stage')?.style.transform.match(/scale\(([\d.]+)\)/) || [])[1]));
+  ok(edK >= 1.09 && (await B.page.locator('.card[data-ed]').count()) === 1, 'לחיצה על שם בעריכה מתקרבת לכרטיס ומסמנת אותו');
+  await B.page.keyboard.press('Escape'); await B.page.waitForTimeout(200);
   // יוני חסון ומושון חסון: בן הזוג מתחבר, ויוני לא נוצר פעמיים
+  if (await B.page.getByRole('button', { name: 'סגירה' }).first().isVisible().catch(() => false)) await B.page.getByRole('button', { name: 'סגירה' }).first().click();
   await B.page.getByRole('button', { name: 'תצוגה', exact: true }).click();
   await B.page.locator('.tell').click();
   await B.page.locator('textarea.story-text').fill('מושון חסון הוא בן הזוג של יוני חסון');
@@ -404,6 +412,8 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.screenshot({ path: path.join(SHOTS, 'cover-390.png') });
 
   // 4. משחק "מי זה" במחשב: מוסיפים תמונות לשניים מהילדים
+  if (await A.page.getByRole('button', { name: 'סגירה' }).first().isVisible().catch(() => false)) await A.page.getByRole('button', { name: 'סגירה' }).first().click();
+  await A.page.getByRole('button', { name: 'כל העץ' }).click(); await A.page.waitForTimeout(600);
   for (const n of ['יוהד', 'לוטם']) {
     await A.page.locator(`.card[data-id="${by(n).id}"]`).click();
     await A.page.waitForFunction((v) => document.querySelector('.panel-name')?.value === v, n);
