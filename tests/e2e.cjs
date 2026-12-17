@@ -243,14 +243,14 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   // עריכת המבנה בעץ: הוספה, העברה בגרירה, ניתוק ומחיקה
   await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(500);
   await slot('נתן').hover();
-  await slot('נתן').getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).hover(); await B.page.waitForTimeout(200);
+  await slot('נתן').hover(); await B.page.getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).hover(); await B.page.waitForTimeout(200);
   await B.page.screenshot({ path: path.join(SHOTS, 'plus-1440.png') });
-  await slot('נתן').getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).click();
+  await slot('נתן').hover(); await B.page.getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).click();
   await B.page.locator('input.card-name').fill('תמר'); await B.page.keyboard.press('Enter');
   await slot('תמר').waitFor(); await B.page.waitForTimeout(400);
   ok(by('תמר') && by('תמר').parent_a === by('נתן').id && by('תמר').parent_b === by('ענת').id, 'ידית "+ ילד" מתחת לכרטיס מוסיפה ילד לשני ההורים, והשם נפתח להקלדה');
   await slot('יפעת כהן').hover();
-  await slot('יפעת כהן').getByRole('button', { name: /^הוספת בן או בת זוג/ }).click();
+  await slot('יפעת כהן').hover(); await B.page.getByRole('button', { name: /^הוספת בן או בת זוג/ }).click();
   await B.page.locator('input.card-name').fill('דני'); await B.page.keyboard.press('Enter');
   await slot('דני').waitFor(); await B.page.waitForTimeout(400);
   ok(by('דני').partner_id === by('יפעת כהן').id, 'ידית "+ בן/בת זוג" לצד הכרטיס מוסיפה בן או בת זוג');
@@ -290,6 +290,19 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok([by('אבישג').parent_a, by('אבישג').parent_b].includes(by('תמר').id) === false, 'גם במצב תצוגה: שני הורים נשארים שניים');
   await fit(); await drag('תמר', 'נתן', 'down');
   ok(by('תמר').parent_a === by('נתן').id && by('תמר').parent_b === by('ענת').id, 'גרירה פועלת גם במצב תצוגה, והילד מתחבר לשני בני הזוג');
+  // בזמן עריכה הזום לא משתנה, גם בגלגלת
+  const stageT = () => B.page.evaluate(() => document.querySelector('.stage')?.style.transform ?? '');
+  await B.page.getByRole('button', { name: 'עריכה', exact: true }).click(); await B.page.waitForTimeout(200);
+  const zBefore = await stageT();
+  await B.page.mouse.move(600, 500); await B.page.mouse.wheel(0, -300); await B.page.waitForTimeout(300);
+  ok((await stageT()) === zBefore, 'בזמן עריכה גלגלת העכבר לא משנה זום');
+  // יוני חסון ומושון חסון: בן הזוג מתחבר, ויוני לא נוצר פעמיים
+  await B.page.getByRole('button', { name: 'תצוגה', exact: true }).click();
+  await B.page.locator('.tell').click();
+  await B.page.locator('textarea.story-text').fill('מושון חסון הוא בן הזוג של יוני חסון');
+  await B.page.waitForTimeout(1200);
+  ok((await B.page.locator('.story-got').innerText()).includes('מושון חסון ויוני חסון בני זוג'), 'ניסוח "הוא בן הזוג של" מחבר בני זוג, בלי לשכפל את יוני');
+  await B.page.locator('.story .panel-x').click();
   // סדר ידני בין אחים: גרירה אל צד של אח קובעת מי משמאל ומי מימין
   const xOf = async (n) => (await slot(n).boundingBox()).x;
   await fit(); await drag('תמר', 'יוהד', 'left'); await fit();
@@ -299,7 +312,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.screenshot({ path: path.join(SHOTS, 'order-1440.png') });
   await B.page.getByRole('button', { name: 'עריכה', exact: true }).click(); await fit();
   B.page.once('dialog', (d) => d.accept());
-  await slot('תמר').getByRole('button', { name: 'מחיקה' }).click(); await B.page.waitForTimeout(500);
+  await slot('תמר').hover(); await B.page.getByRole('button', { name: 'מחיקה: תמר' }).click(); await B.page.waitForTimeout(500);
   ok(!by('תמר') && (await slot('תמר').count()) === 0, 'מחיקה מתוך העץ, עם אישור');
   await B.page.locator('.toast').getByRole('button', { name: 'ביטול' }).click(); await B.page.waitForTimeout(500);
   ok(!!by('תמר'), 'ביטול מחזיר את מי שנמחק');
@@ -308,13 +321,13 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.getByRole('button', { name: 'תצוגה', exact: true }).click();
   // ידיות ההוספה פועלות גם במצב תצוגה: אח בלי הורים בעץ מקבל הורה זמני
   await slot('דני').hover();
-  ok((await slot('דני').getByRole('button', { name: /^הוספת בן או בת זוג/ }).count()) === 0, 'למי שיש בן זוג אין ידית "+ בן/בת זוג"');
-  await slot('דני').getByRole('button', { name: /^הוספת אח או אחות/ }).click();
+  await slot('דני').hover(); ok((await B.page.getByRole('button', { name: /^הוספת בן או בת זוג/ }).count()) === 0, 'למי שיש בן זוג אין ידית "+ בן/בת זוג"');
+  await slot('דני').hover(); await B.page.getByRole('button', { name: /^הוספת אח או אחות/ }).click();
   await B.page.locator('input.card-name').fill('רונן'); await B.page.keyboard.press('Enter');
   await slot('רונן').waitFor(); await B.page.waitForTimeout(400);
   ok(by('ההורים של דני') && by('רונן').parent_a === by('ההורים של דני').id && by('דני').parent_a === by('ההורים של דני').id, 'ידית "+ אח/ות" במצב תצוגה: אח נוסף, ומעליו הורה זמני שמחבר');
   await slot('רונן').hover();
-  await slot('רונן').getByRole('button', { name: /^הוספת הורה/ }).click();
+  await slot('רונן').hover(); await B.page.getByRole('button', { name: /^הוספת הורה/ }).click();
   await B.page.locator('input.card-name').fill('אסתר'); await B.page.keyboard.press('Enter');
   await slot('אסתר').waitFor(); await B.page.waitForTimeout(400);
   ok(by('רונן').parent_b === by('אסתר').id && by('דני').parent_b === by('אסתר').id, 'ידית "+ הורה" מעל הכרטיס מוסיפה הורה שני לכל האחים');
