@@ -126,13 +126,7 @@ export function Tree() {
     apply(true);
   }, [L, people, apply]);
 
-  // אחרי הוספה: האדם, בן הזוג, ההורים והילדים נכנסים יחד למסך
-  const showAround = useCallback((id: string) => {
-    const p = ix.get(id);
-    if (p) frameIds([id, p.partner_id, p.parent_a, p.parent_b, ...childrenOf(id, people).map((c) => c.id)].filter((x): x is string => !!x), 1);
-  }, [ix, people, frameIds]);
-
-  // בחירה באדם: אם הקו ביני לבינו לא נכנס למסך, המסך מתרחק עד שרואים את כולו
+  // בחירה באדם: אם הוא או הקו אליו לא נכנסים למסך, המסך זז אליו בלי לשנות זום
   useLayoutEffect(() => {
     const w = wrap.current;
     if (!sel || !w || !L.pos.has(sel)) return;
@@ -144,18 +138,35 @@ export function Tree() {
       const x = a.x * v.k + v.x, y = a.y * v.k + v.y;
       return x >= 8 && y >= 8 && x + CARD_W * v.k <= w.clientWidth - r && y + CARD_H * v.k <= w.clientHeight - 8;
     });
-    if (!inside) frameIds(ids, Math.max(view.current.k, 0.85));
+    // לא מקטינים את הזום: רק מזיזים את המסך כך שהאדם הנבחר ייכנס לתוכו
+    if (!inside) focusPerson(sel, 0);
   }, [sel, path]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // מזיזים את המסך בלי לשנות זום, אל מרכז האנשים שנוספו זה עתה (מעל הסרגל התחתונה)
+  const panTo = useCallback((ids: string[]) => {
+    const w = wrap.current;
+    const at = ids.filter((x) => L.pos.has(x)).map((x) => L.pos.get(x)!);
+    if (!w || !at.length) return;
+    const x0 = Math.min(...at.map((a) => a.x)), x1 = Math.max(...at.map((a) => a.x)) + CARD_W;
+    const y0 = Math.min(...at.map((a) => a.y)), y1 = Math.max(...at.map((a) => a.y)) + CARD_H;
+    const k = view.current.k;
+    const bar = document.querySelector<HTMLElement>('.tools')?.offsetHeight ?? 0; // שורת הכלים למטה
+    const cy = (w.clientHeight - bar) / 2;
+    view.current = { k, x: w.clientWidth / 2 - ((x0 + x1) / 2) * k, y: cy - ((y0 + y1) / 2) * k };
+    apply(true);
+  }, [L, apply]);
+
+  // הזום נשמר בין הוספות ועריכות. מסך מתאים מחדש רק בטעינה הראשונה
   const count = useRef(0);
+  const known = useRef<Set<string>>(new Set());
   useLayoutEffect(() => {
     if (!people.length) return;
-    const grew = count.current > 0 && people.length !== count.current;
+    const fresh = people.filter((p) => !known.current.has(p.id)).map((p) => p.id);
     if (count.current === 0) { me && L.pos.has(me) && L.width > (wrap.current?.clientWidth ?? 0) * 1.6 ? focusPerson(me, 0.7) : fit(false); }
-    else if (grew && sel && L.pos.has(sel)) showAround(sel);
-    else if (grew) fit();
+    else if (fresh.length) panTo(fresh);
     else apply();
     count.current = people.length;
+    known.current = new Set(people.map((p) => p.id));
   }, [L]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // גרירה, צביטה וגלגלת
