@@ -12,6 +12,9 @@ import { birthText, missing, MISS_HE, parseBirth, parseStory } from '../lib/stor
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
+// כשנכנסים לכרטיס לעריכה: זום קרוב לכרטיס, בלי לחרוג ממנו
+const EDIT_K = 1.1;
+
 export function Tree() {
   const s = useStore();
   usePhotoTick();
@@ -92,7 +95,8 @@ export function Tree() {
     if (!w) return;
     const wide = w.clientWidth > 700;
     const big = !!w.querySelector('.tell'); // כפתור הסיפור הגדול: למעלה במחשב, למטה בנייד
-    const pad = { l: 24, r: wide ? 124 : 24, t: wide ? (big ? 96 : 24) : 60, b: !wide && big ? 132 : 64 };
+    const bar = w.querySelector<HTMLElement>('.tools')?.offsetHeight ?? 0; // שורת הכלים למטה, גובהה משתנה (למשל עם שורת ההוספה)
+    const pad = { l: 24, r: wide ? 124 : 24, t: wide ? (big ? 96 : 24) : 60, b: Math.max(!wide && big ? 132 : 64, bar + 16) };
     const W = w.clientWidth - pad.l - pad.r, H = w.clientHeight - pad.t - pad.b;
     const k = clamp(Math.min(W / (x1 - x0), H / (y1 - y0)), 0.12, maxK);
     view.current = { k, x: pad.l + W / 2 - ((x0 + x1) / 2) * k, y: pad.t + H / 2 - ((y0 + y1) / 2) * k };
@@ -431,7 +435,7 @@ export function Tree() {
           )}
         </h1>
         <p className="strip-sub">
-          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס ומשחררים על כרטיס אחר: למעלה הורה, למטה ילד, בצדדים אח או בן זוג. בין אחים הצד קובע את הסדר.' : me && s.readOnly ? 'לחיצה על אדם מסמנת את הקו ביניכם.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.' : s.readOnly ? 'לחיצה על אדם פותחת את הפרטים שלו.' : 'לחיצה על אדם פותחת את הפרטים שלו. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.'}
+          {ed && !storyOn ? `עורכים את ${people.find((q) => q.id === ed.id)?.name ?? ''}. Enter שומר, Esc מבטל.` : storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס ומשחררים על כרטיס אחר: למעלה הורה, למטה ילד, בצדדים אח או בן זוג. בין אחים הצד קובע את הסדר.' : me && s.readOnly ? 'לחיצה על אדם מסמנת את הקו ביניכם.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.' : s.readOnly ? 'לחיצה על אדם פותחת את הפרטים שלו.' : 'לחיצה על אדם פותחת את הפרטים שלו. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.'}
         </p>
       </div>
 
@@ -454,7 +458,7 @@ export function Tree() {
             const canTell = !s.readOnly && !storyOn && baseIds.has(p.id);
             const can = canTell && editOn; // מסגרות נערכות רק במצב עריכה
             const cell = (f: 'name' | 'birth' | 'job') => ed?.id === p.id && ed.f === f;
-            const begin = (f: 'name' | 'birth' | 'job') => (can ? (e: React.MouseEvent) => { e.stopPropagation(); if (!dragged.current) setEd({ id: p.id, f }); } : undefined);
+            const begin = (f: 'name' | 'birth' | 'job') => (can ? (e: React.MouseEvent) => { e.stopPropagation(); if (!dragged.current) { setEd({ id: p.id, f }); setSel(p.id); focusPerson(p.id, EDIT_K); } } : undefined);
             const input = (f: 'name' | 'birth' | 'job', cls: string, val: string, hint: string, label: string) => (
               <input className={`${cls} card-in`} autoFocus onFocus={(e) => e.target.select()} defaultValue={val} placeholder={hint} aria-label={`${label}: ${p.name}`} maxLength={80}
                 onClick={(e) => e.stopPropagation()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); if (e.key === 'Escape') setEd(null); }}
@@ -467,8 +471,8 @@ export function Tree() {
                 onDrop={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); setDropId(null); putPhoto(p.id, e.dataTransfer.files?.[0]); } : undefined}>
               <div role="button" tabIndex={0} className="card" data-id={p.id} data-edit={can || undefined} data-drop={dropId === p.id || undefined}
                 onKeyDown={(e) => { if (e.key === 'Enter' && e.target === e.currentTarget && !can) pick(p.id); }}
-                data-draft={!baseIds.has(p.id) || undefined} data-me={p.id === me || undefined} data-sel={p.id === sel || undefined} data-path={onPath.has(p.id) || undefined}
-                onClick={() => { if (!can) pick(p.id); }} aria-label={`${p.name}${rel ? ', ' + rel : ''}`}>
+                data-draft={!baseIds.has(p.id) || undefined} data-me={p.id === me || undefined} data-sel={p.id === sel || undefined} data-ed={ed?.id === p.id || undefined} data-path={onPath.has(p.id) || undefined}
+                onClick={() => { if (!can) pick(p.id); else if (!dragged.current) { setSel(p.id); focusPerson(p.id, EDIT_K); } }} aria-label={`${p.name}${rel ? ', ' + rel : ''}`}>
                 <span className="card-photo" onClick={can ? (e) => { e.stopPropagation(); if (!dragged.current) { photoFor.current = p.id; fileIn.current?.click(); } } : undefined}>
                   {img ? <img src={img} alt="" draggable={false} /> : <span className="card-init">{initials(p.name)}</span>}
                   {bd !== null && bd <= 7 && <span className="card-bday" title="יום הולדת השבוע" />}

@@ -340,3 +340,6 @@ input.card-age, input.card-job { font-size: 12px; }
 .famline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; background: #fff; box-shadow: var(--shadow-2); padding: 6px 10px; flex: 1 0 100%; order: -1; }
 .famline-name { font-size: 14px; color: var(--ink-soft); margin-inline-end: 4px; }
 .famline .danger { color: var(--cut); }
+
+/* הכרטיס הנערך: טבעת שחורה מלאה, כדי לראות מיד מה נערך */
+.card[data-ed] { box-shadow: 0 0 0 3px var(--ink), var(--shadow-2); }
