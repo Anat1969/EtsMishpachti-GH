@@ -34,7 +34,9 @@ export function layoutTree(people: Person[]): Layout {
     if (b) placed.add(b.id);
     const kids: Unit[] = [];
     const seen = new Set<string>();
-    for (const kid of [...childrenOf(a.id, people), ...(b ? childrenOf(b.id, people) : [])]) {
+    // סדר האחים: קודם הסדר הידני, ואחריו לפי תאריך לידה
+    const byOrder = (p: Person, q: Person) => (p.sort ?? 1e9) - (q.sort ?? 1e9) || (p.birth_date || '9').localeCompare(q.birth_date || '9');
+    for (const kid of [...childrenOf(a.id, people), ...(b ? childrenOf(b.id, people) : [])].sort(byOrder)) {
       if (seen.has(kid.id) || placed.has(kid.id)) continue;
       seen.add(kid.id);
       kids.push(build(kid));

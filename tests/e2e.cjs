@@ -255,7 +255,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok(by('דני').partner_id === by('יפעת כהן').id, 'ידית "+ בן/בת זוג" לצד הכרטיס מוסיפה בן או בת זוג');
   await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
   // גרירה אל אזור בכרטיס: למעלה הורה, למטה ילד, ימין בן זוג, שמאל אח
-  const AT = { up: [0.5, 0.1], down: [0.5, 0.9], mate: [0.8, 0.5], sib: [0.2, 0.5] };
+  const AT = { up: [0.5, 0.1], down: [0.5, 0.9], mate: [0.8, 0.5], sib: [0.2, 0.5], left: [0.2, 0.5], right: [0.8, 0.5] };
   const drag = async (from, to, zone) => {
     const a = await slot(from).locator('.card-photo').boundingBox();
     await B.page.mouse.move(a.x + a.width / 2, a.y + a.height / 2); await B.page.mouse.down();
@@ -289,6 +289,13 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok([by('אבישג').parent_a, by('אבישג').parent_b].includes(by('תמר').id) === false, 'גם במצב תצוגה: שני הורים נשארים שניים');
   await fit(); await drag('תמר', 'נתן', 'down');
   ok(by('תמר').parent_a === by('נתן').id && by('תמר').parent_b === by('ענת').id, 'גרירה פועלת גם במצב תצוגה, והילד מתחבר לשני בני הזוג');
+  // סדר ידני בין אחים: גרירה אל צד של אח קובעת מי משמאל ומי מימין
+  const xOf = async (n) => (await slot(n).boundingBox()).x;
+  await fit(); await drag('תמר', 'יוהד', 'left'); await fit();
+  ok((await xOf('תמר')) < (await xOf('יוהד')) && typeof by('תמר').sort === 'number', 'גרירה אל צד שמאל של אח ממקמת את הכרטיס משמאלו, והסדר נשמר');
+  await drag('תמר', 'יוהד', 'right'); await fit();
+  ok((await xOf('תמר')) > (await xOf('יוהד')) && by('תמר').parent_a === by('נתן').id, 'גרירה אל צד ימין מעבירה לימין, והאחים נשארים אחים');
+  await B.page.screenshot({ path: path.join(SHOTS, 'order-1440.png') });
   await B.page.getByRole('button', { name: 'עריכה', exact: true }).click(); await fit();
   B.page.once('dialog', (d) => d.accept());
   await slot('תמר').getByRole('button', { name: 'מחיקה' }).click(); await B.page.waitForTimeout(500);

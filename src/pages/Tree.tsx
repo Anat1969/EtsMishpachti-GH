@@ -164,7 +164,7 @@ export function Tree() {
     let moved = 0;
     let card: string | null = null, cardName = '', over: string | null = null, zone: Zone = 'down';
     let pend: string | null = null, hold = 0; // מגע במצב תצוגה: לחיצה ארוכה מרימה את הכרטיס
-    const ZONE_HE: Record<Zone, string> = { up: 'הורה של', down: 'ילד/ה של', mate: 'בן/בת זוג של', sib: 'אח/ות של' };
+    const ZONE_HE: Record<Zone, string> = { up: 'הורה של', down: 'ילד/ה של', mate: 'בן/בת זוג של', sib: 'אח/ות של', left: 'משמאל ל', right: 'מימין ל' };
     const mark = (id: string | null, z?: Zone) => { w.querySelectorAll('[data-over]').forEach((x) => x.removeAttribute('data-over')); if (id) w.querySelector(`.card-slot[data-pid="${id}"]`)?.setAttribute('data-over', z ?? ''); };
     const say = (x: number, y: number, txt: string) => { w.setAttribute('data-dragging', ''); const g = ghost.current; if (g) { g.style.display = 'block'; g.textContent = txt; g.style.transform = `translate(${x + 12}px,${y + 12}px)`; } };
     const zoomAt = (cx: number, cy: number, f: number) => {
@@ -207,10 +207,13 @@ export function Tree() {
           if (next && el) {
             // איפה על הכרטיס משחררים: למעלה הורה, למטה ילד, בצדדים אח או בן זוג
             const r = el.getBoundingClientRect(), fy = (e.clientY - r.top) / r.height, fx = (e.clientX - r.left) / r.width;
-            z = fy < 0.28 ? 'up' : fy > 0.72 ? 'down' : fx > 0.5 ? 'mate' : 'sib';
+            // בין אחים הצדדים קובעים את הסדר: משמאל או מימין
+            const mine = w.querySelector<HTMLElement>(`.card-slot[data-pid="${card}"]`)?.dataset.par;
+            const sibs = !!mine && mine === el.dataset.par;
+            z = fy < 0.28 ? 'up' : fy > 0.72 ? 'down' : sibs ? (fx > 0.5 ? 'right' : 'left') : fx > 0.5 ? 'mate' : 'sib';
           }
           if (next !== over || z !== zone) { over = next; zone = z; mark(over, zone); }
-          say(e.clientX, e.clientY, over ? `${cardName}: ${ZONE_HE[zone]} ${el?.querySelector('.card-name')?.textContent ?? ''}` : cardName);
+          say(e.clientX, e.clientY, over ? `${cardName}: ${ZONE_HE[zone]}${zone === 'left' || zone === 'right' ? '' : ' '}${el?.querySelector('.card-name')?.textContent ?? ''}` : cardName);
         }
       } else {
         moved += Math.abs(e.clientX - prev.x) + Math.abs(e.clientY - prev.y);
@@ -326,7 +329,13 @@ export function Tree() {
     // משחררים על אזור בכרטיס, והקשר נקבע מיד. אפשר לבטל מההודעה
     const done = (text: string, next: Person[]) => { const prev = next.map((n) => base.find((p) => p.id === n.id)).filter((p): p is Person => !!p); s.saveMany(next); setBack({ text, prev }); };
     const mate = base.find((p) => p.id === B.partner_id && p.id !== A.id);
-    if (zone === 'down') {
+    if (zone === 'left' || zone === 'right') {
+      // סדר ידני בין אחים: כל האחים מקבלים מספר לפי המקום החדש. העץ נקרא מימין לשמאל, ולכן הראשון הוא הימני
+      const row = base.filter((p) => parKey(p) === parKey(B) && p.id !== A.id)
+        .sort((p, q) => (L.pos.get(p.id)?.x ?? 0) - (L.pos.get(q.id)?.x ?? 0));
+      row.splice(row.findIndex((p) => p.id === B.id) + (zone === 'right' ? 1 : 0), 0, A);
+      done(`${A.name}: ${zone === 'right' ? 'מימין' : 'משמאל'} ל${B.name}`, row.map((p, i) => ({ ...p, sort: row.length - 1 - i })).filter((p) => p.sort !== base.find((x) => x.id === p.id)?.sort));
+    } else if (zone === 'down') {
       if (isUnder(B.id, A.id)) { setNote(`${B.name} נמצא מתחת ל${A.name}, ולכן אי אפשר להפוך את הסדר.`); return; }
       done(`${A.name}: ילד/ה של ${B.name}${mate ? ' ו' + mate.name : ''}`, [{ ...A, parent_a: B.id, parent_b: mate?.id ?? null }]);
     } else if (zone === 'up') {
@@ -397,7 +406,7 @@ export function Tree() {
           )}
         </h1>
         <p className="strip-sub">
-          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס ומשחררים על כרטיס אחר: למעלה הורה, למטה ילד, בצדדים אח או בן זוג.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.' : s.readOnly ? 'לחיצה על אדם פותחת את הפרטים שלו.' : 'לחיצה על אדם פותחת את הפרטים שלו. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.'}
+          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס ומשחררים על כרטיס אחר: למעלה הורה, למטה ילד, בצדדים אח או בן זוג. בין אחים הצד קובע את הסדר.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.' : s.readOnly ? 'לחיצה על אדם פותחת את הפרטים שלו.' : 'לחיצה על אדם פותחת את הפרטים שלו. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.'}
         </p>
       </div>
 
@@ -427,7 +436,7 @@ export function Tree() {
                 onBlur={(e) => { if (edRef.current === p.id) saveCell(p, f, e.target.value); }} />
             );
             return (
-              <div key={p.id} className="card-slot" data-pid={p.id} data-can={can || undefined} data-drag={canTell || undefined} style={{ left: at.x, top: at.y }} data-act={(canTell && act === p.id && !ed) || undefined} onPointerEnter={() => { hover.current = p.id; if (canTell) setAct(p.id); }}
+              <div key={p.id} className="card-slot" data-pid={p.id} data-can={can || undefined} data-drag={canTell || undefined} data-par={parKey(p) || undefined} style={{ left: at.x, top: at.y }} data-act={(canTell && act === p.id && !ed) || undefined} onPointerEnter={() => { hover.current = p.id; if (canTell) setAct(p.id); }}
                 onDragOver={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); if (dropId !== p.id) setDropId(p.id); } : undefined}
                 onDragLeave={canTell ? () => setDropId(null) : undefined}
                 onDrop={canTell ? (e) => { e.preventDefault(); e.stopPropagation(); setDropId(null); putPhoto(p.id, e.dataTransfer.files?.[0]); } : undefined}>
@@ -588,7 +597,9 @@ export function Tree() {
   );
 }
 
-type Zone = 'up' | 'down' | 'mate' | 'sib';
+/** מפתח ההורים, בלי תלות בסדר שבו נרשמו */
+const parKey = (p: Person) => [p.parent_a, p.parent_b].filter(Boolean).sort().join('|');
+type Zone = 'up' | 'down' | 'mate' | 'sib' | 'left' | 'right';
 type Mode = 'kids' | 'partner' | 'parent';
 
 function Panel({ p, path, fill, onTell, onNext, onClose, onGo, onDeleted }: { p: Person; path: string[]; fill: boolean; onTell: () => void; onNext: () => void; onClose: () => void; onGo: (id: string) => void; onDeleted: (p: Person) => void }) {
