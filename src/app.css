@@ -133,7 +133,14 @@ input.card-age, input.card-job { font-size: 12px; }
 .seg .press { box-shadow: none; }
 .seg .press[aria-pressed="true"] { background: var(--ink); color: #fff; }
 .card[data-edit] { cursor: grab; }
-.card-slot[data-over] .card { box-shadow: 0 0 0 4px var(--lead), var(--shadow-2); }
+.card-slot[data-over] { z-index: 5; }
+.card-slot[data-over] .card { box-shadow: 0 0 0 2px var(--lead), var(--shadow-2); }
+/* אזור השחרור על הכרטיס: למעלה הורה, למטה ילד, בצדדים אח ובן זוג */
+.card-slot[data-over]::after { content: ''; position: absolute; background: var(--lead); opacity: .82; pointer-events: none; z-index: 4; }
+.card-slot[data-over="up"]::after { inset: -10px 0 auto 0; height: 58px; }
+.card-slot[data-over="down"]::after { inset: auto 0 -10px 0; height: 58px; }
+.card-slot[data-over="mate"]::after { top: 58px; bottom: 58px; left: 50%; right: -10px; }
+.card-slot[data-over="sib"]::after { top: 58px; bottom: 58px; right: 50%; left: -10px; }
 .card-slot[data-act] { z-index: 6; }
 /* ידיות הוספה סביב הכרטיס: למעלה הורה, למטה ילד, בצדדים אח ובן זוג */
 .plus { position: absolute; width: 56px; height: 40px; border: 1px solid var(--ink); background: #fff; color: var(--ink); font-family: var(--body); font-size: 10.5px; font-weight: 600; line-height: 1.1; padding: 0; cursor: pointer; display: grid; place-items: center; align-content: center; box-shadow: var(--shadow-2); z-index: 3; }
@@ -312,3 +319,6 @@ input.card-age, input.card-job { font-size: 12px; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
   .cover-art path { stroke-dashoffset: 0; }
 }
+
+.canvas[data-dragging] .plus { display: none; }
+.canvas[data-dragging] { cursor: grabbing; }
