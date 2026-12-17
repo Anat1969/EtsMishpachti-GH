@@ -337,6 +337,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.locator('aside.panel').getByLabel('כתובת', { exact: true }).fill('הזית 4 הר אדר'); await B.page.keyboard.press('Tab'); await B.page.waitForTimeout(300);
   await B.page.locator('aside.panel').getByRole('button', { name: 'כחול' }).click(); await B.page.waitForTimeout(300);
   ok(by('נתן').extra.addr === 'הזית 4 הר אדר' && by('נתן').extra.color === 'blue', 'פרטים נוספים נשמרים בכרטיס: כתובת וצבע');
+  ok((await slot('נתן').locator('.card-hue').count()) === 1 && (await slot('ענת').locator('.card-hue').count()) === 0, 'הצבע שסומן מופיע כפס בתחתית הכרטיס בעץ');
   ok((await B.page.locator('.idiot a').getAttribute('href')) === 'https://idiot-mukaf.vercel.app', 'קישור לשאלון של מוקף אידיוטים');
   // תעודת זהות לדוגמה נקראת במכשיר, מוצגת לאישור, ונשמרת בלי מספר הזהות
   await B.page.locator('.idcard input[type=file]').setInputFiles(path.join(__dirname, 'fixtures', 'id-sample.png'));

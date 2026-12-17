@@ -462,6 +462,7 @@ export function Tree() {
                 {cell('birth') ? input('birth', 'card-age', birthText(p), '1.7.2007 או גיל', 'תאריך לידה או גיל') : <span className="card-age" onClick={begin('birth')} data-empty={!p.birth_date || undefined}>{p.birth_date ? <><span className="num">{birthText(p)}</span> · {ageText(p)}{p.birth_approx ? ' בערך' : ''}</> : 'יום הולדת וגיל'}</span>}
                 {cell('job') ? input('job', 'card-job', p.job ?? '', 'עיסוק', 'עיסוק') : <span className="card-job" onClick={begin('job')} data-empty={!p.job || undefined}>{p.job || 'עיסוק'}</span>}
                 <span className="card-rel">{rel || ' '}</span>
+                {p.extra?.color && <span className="card-hue" style={{ background: COLORS.find(([c]) => c === p.extra?.color)?.[2] }} title={`הצבע במוקף אידיוטים: ${COLORS.find(([c]) => c === p.extra?.color)?.[1]}`} />}
               </div>
                 
               {canTell && act === p.id && !ed && (
