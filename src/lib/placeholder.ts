@@ -6,7 +6,8 @@ import type { Person } from './api';
 
 const FILL = '#A39B8A';
 
-// מקדם גודל לפי גיל: הצללית יורדת בגודל לפי הקטנות, בלי לשנות את צורתה
+// שלוש דרגות גודל לפי גיל, ודרגה רביעית לזקן: נין (עד 5), נכד (6 עד 12), נער (13 עד 20), מבוגר (21 עד 64).
+// זקן (65 ומעלה) מקבל גוף שמוטה מעט קדימה. המיון לפי גיל, לא לפי דרגת קרבה בעץ.
 function scaleOf(years: number | null): number {
   if (years === null) return 1;
   if (years < 6) return 0.62;
@@ -14,6 +15,7 @@ function scaleOf(years: number | null): number {
   if (years < 21) return 0.9;
   return 1;
 }
+const isElder = (years: number | null): boolean => years !== null && years >= 65;
 
 // גוף מבוגר, רגליו על y=150 וראשו בראש המסגרת. נקבה: כתפיים צרות וירכיים רחבות
 function bodyPath(female: boolean): string {
@@ -26,10 +28,12 @@ function bodyPath(female: boolean): string {
 // מחזיר SVG שקוף ברקע, בצבע אחיד, בלי פרטים
 export function placeholderSvg(p: Person, now = new Date()): string {
   const age = ageOf(p.birth_date, now);
-  const s = scaleOf(age ? age.years : null);
+  const years = age ? age.years : null;
+  const s = scaleOf(years);
   const female = p.gender === 'f';
-  const head = '<circle cx="60" cy="32" r="13"/>';
-  const neck = '<rect x="54" y="42" width="12" height="11" rx="3"/>';
+  // זקן: הראש מוטה קדימה מעט, והגוף נשאר על הקרקע
+  const head = `<circle cx="60" cy="32" r="13" transform="${isElder(years) ? 'translate(5 4)' : ''}"/>`;
+  const neck = `<rect x="54" y="42" width="12" height="11" rx="3" transform="${isElder(years) ? 'translate(5 4)' : ''}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 160">`
     + `<g fill="${FILL}" transform="translate(60 150) scale(${s}) translate(-60 -150)">`
     + `${head}${neck}<path d="${bodyPath(female)}"/>`
@@ -40,7 +44,7 @@ const cache = new Map<string, string>();
 // כתובת תמונה לאדם בלי תמונה. נשמרת במטמון לפי מין וגיל
 export function placeholderUrl(p: Person): string {
   const age = ageOf(p.birth_date);
-  const key = `${p.gender === 'f' ? 'f' : 'm'}:${scaleOf(age ? age.years : null)}`;
+  const key = `${p.gender === 'f' ? 'f' : 'm'}:${scaleOf(age ? age.years : null)}:${isElder(age ? age.years : null)}`;
   let url = cache.get(key);
   if (!url) { url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(placeholderSvg(p)); cache.set(key, url); }
   return url;

@@ -63,6 +63,13 @@ const relOf = (w: string): { rel: [RelKind, Gender, boolean]; he: boolean } | nu
 /** about: אדם שעליו מספרים. משפט בלי שם, כמו "מקצוע מהנדס" או "סבא של גיל", מתייחס אליו. */
 /** ניסוחי בן זוג שנכתבים בדרך אחרת, מתורגמים ל"X נשוי ל-Y" שהפרסר כבר מבין */
 const NAME = "([^\\s,.]+(?: [^\\s,.]+)?)";
+/** מין של בן או בת הזוג לפי המילה עצמה: "בת הזוג של יוני היא מושון" → מושון נקבה. בלי ניחוש לפי השם. */
+export function partnerGenders(text: string): [string, Gender][] {
+  const out: [string, Gender][] = [];
+  for (const m of text.matchAll(new RegExp(`(בן|בת) הזוג של ${NAME} (?:הוא|היא) ${NAME}`, 'g'))) out.push([m[3], m[1] === 'בת' ? 'f' : 'm']);
+  for (const m of text.matchAll(new RegExp(`${NAME} (?:הוא|היא) (בן|בת) הזוג של ${NAME}`, 'g'))) out.push([m[1], m[2] === 'בת' ? 'f' : 'm']);
+  return out;
+}
 export function normalizeMates(text: string): string {
   let t = text;
   // "בן הזוג של יוני הוא מושון" / "בת הזוג של יוני היא מושון" → "מושון נשוי ליוני"
@@ -474,6 +481,8 @@ export function parseStory(rawText: string, existing: Person[], ids: Map<string,
   }
 
   const people = [...byId.values()];
+  // מין שנכתב במפורש במילה "בן/בת הזוג" גובר על ברירת המחדל של בן הזוג
+  for (const [name, g] of partnerGenders(rawText)) { const q = people.find((x) => x.name === name); if (q && q.gender !== g) { q.gender = g; touch(q); } }
   return { people, changed: people.filter((p) => touched.has(p.id) || added.includes(p.id)), added, lines, unknown: [...new Set(unknown)], first };
 }
 
