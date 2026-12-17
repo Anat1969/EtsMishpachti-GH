@@ -150,6 +150,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok(true, '"הבא" עובר לאדם הבא שחסרים לו פרטים');
   ok(await A.page.locator('.tell-one').isVisible(), 'בכרטיס של כל אדם יש כפתור בורדו: ספרו על');
   ok((await A.page.locator('.bar-brand').innerText()).trim() === 'עץ משפחתי' && (await A.page.locator('.strip-tree').innerText()).includes('משפחת'), 'בסרגל שם האפליקציה, ושם העץ בשורת הכותרת');
+  await A.page.getByRole('button', { name: 'כל העץ' }).click(); await A.page.waitForTimeout(600);
   await A.page.locator(`.card[data-id="${by('יוהד').id}"]`).click();
   await A.page.waitForFunction(() => document.querySelector('.panel-name')?.value === 'יוהד');
   ok((await A.page.locator('.panel-rel').innerText()).includes('בן/בת'), 'בלי לשון פנייה הקשר מוצג "בן/בת"');
@@ -202,6 +203,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await B.page.locator('.story .panel-x').click();
   // עריכה בתוך העץ: לוחצים על מסגרת וכותבים
   const slot = (name) => B.page.locator('.card-slot', { has: B.page.locator('.card-name', { hasText: new RegExp('^' + name + '$') }) });
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
   await B.page.getByRole('button', { name: 'עריכה', exact: true }).click();
   await slot('נתן').locator('.card-job').click();
   await B.page.locator('input.card-job').fill('מהנדס תוכנה'); await B.page.keyboard.press('Enter');
@@ -245,10 +247,15 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await slot('נתן').hover();
   await slot('נתן').hover(); await B.page.getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).hover(); await B.page.waitForTimeout(200);
   await B.page.screenshot({ path: path.join(SHOTS, 'plus-1440.png') });
+  // הוספה בעריכה לא משנה את הזום (הקנה מידה נשמר), גם אם המסך זז
+  const scaleOf = () => B.page.evaluate(() => (document.querySelector('.stage')?.style.transform.match(/scale\(([\d.]+)\)/) || [])[1]);
+  const kBefore = await scaleOf();
   await slot('נתן').hover(); await B.page.getByRole('button', { name: 'הוספת ילד או ילדה לנתן' }).click();
   await B.page.locator('input.card-name').fill('תמר'); await B.page.keyboard.press('Enter');
   await slot('תמר').waitFor(); await B.page.waitForTimeout(400);
+  ok((await scaleOf()) === kBefore, 'הוספת ילד בעריכה משאירה את אותו קנה מידה');
   ok(by('תמר') && by('תמר').parent_a === by('נתן').id && by('תמר').parent_b === by('ענת').id, 'ידית "+ ילד" מתחת לכרטיס מוסיפה ילד לשני ההורים, והשם נפתח להקלדה');
+  await B.page.getByRole('button', { name: 'כל העץ' }).click(); await B.page.waitForTimeout(600);
   await slot('יפעת כהן').hover();
   await slot('יפעת כהן').hover(); await B.page.getByRole('button', { name: /^הוספת בן או בת זוג/ }).click();
   await B.page.locator('input.card-name').fill('דני'); await B.page.keyboard.press('Enter');
