@@ -338,12 +338,14 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await slot('דני').hover();
   await slot('דני').hover(); ok((await B.page.getByRole('button', { name: /^הוספת בן או בת זוג/ }).count()) === 0, 'למי שיש בן זוג אין ידית "+ בן/בת זוג"');
   await slot('דני').hover(); await B.page.getByRole('button', { name: /^הוספת אח או אחות/ }).click();
+  await B.page.locator('input.card-name').waitFor(); await B.page.waitForTimeout(300); // השם נכתב רק כשהשדה כבר פתוח, אחרת נשאר "חדש"
   await B.page.locator('input.card-name').fill('רונן'); await B.page.keyboard.press('Enter');
   await slot('רונן').waitFor(); await B.page.waitForTimeout(400);
   for (let i = 0; i < 60 && !(by('רונן') && by('ההורים של דני')); i++) await B.page.waitForTimeout(100); // השמירה לענן מגיעה אחרי הכרטיס
   ok(by('ההורים של דני') && by('רונן').parent_a === by('ההורים של דני').id && by('דני').parent_a === by('ההורים של דני').id, 'ידית "+ אח/ות" במצב תצוגה: אח נוסף, ומעליו הורה זמני שמחבר');
   await slot('רונן').hover();
   await slot('רונן').hover(); await B.page.getByRole('button', { name: /^הוספת הורה/ }).click();
+  await B.page.locator('input.card-name').waitFor(); await B.page.waitForTimeout(300);
   await B.page.locator('input.card-name').fill('אסתר'); await B.page.keyboard.press('Enter');
   await slot('אסתר').waitFor(); await B.page.waitForTimeout(400);
   ok(by('רונן').parent_b === by('אסתר').id && by('דני').parent_b === by('אסתר').id, 'ידית "+ הורה" מעל הכרטיס מוסיפה הורה שני לכל האחים');
@@ -354,6 +356,12 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   const free = await B.page.locator('.story-got').innerText();
   ok(free.includes('האחים והאחיות של ענת: אבישג, יפעת כהן') && free.includes('האחים והאחיות של נתן: מיכל'), 'הסיפור מבין בקשה חופשית: "תוסיף 2 אחיות ל..." ו"ל... יש אחות"');
   await B.page.screenshot({ path: path.join(SHOTS, 'free-1440.png') });
+  // נין: בלי דרך מי, הסיפור לא מניח שרשרת משפחתית ושואל
+  await B.page.locator('textarea.story-text').fill('נועם נין של נתן');
+  await B.page.waitForTimeout(1500);
+  const great = await B.page.locator('p.err').allInnerTexts();
+  ok(great.some((t) => t.includes('נועם') && t.includes('דרך')), 'נין בלי דרך מי: הסיפור שואל "דרך מי" ולא מציב את נועם לבד');
+  await B.page.locator('textarea.story-text').fill(''); await B.page.waitForTimeout(800); // בלי טיוטה שנשארת בעץ
   await B.page.locator('.story .panel-x').click();
   // חיפוש בסרגל הראשי מתביית על האדם ופותח את הכרטיס שלו
   const find = B.page.getByRole('searchbox', { name: /^חיפוש בעץ/ });
