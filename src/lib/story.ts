@@ -61,7 +61,19 @@ const relOf = (w: string): { rel: [RelKind, Gender, boolean]; he: boolean } | nu
 
 /** ids שומר מזהה קבוע לכל שם, כדי שהעץ לא יקפוץ בזמן שהסיפור עוד נכתב. */
 /** about: אדם שעליו מספרים. משפט בלי שם, כמו "מקצוע מהנדס" או "סבא של גיל", מתייחס אליו. */
-export function parseStory(text: string, existing: Person[], ids: Map<string, string>, about?: string | null): Story {
+/** ניסוחי בן זוג שנכתבים בדרך אחרת, מתורגמים ל"X נשוי ל-Y" שהפרסר כבר מבין */
+const NAME = "([^\\s,.]+(?: [^\\s,.]+)?)";
+export function normalizeMates(text: string): string {
+  let t = text;
+  // "בן הזוג של יוני הוא מושון" / "בת הזוג של יוני היא מושון" → "מושון נשוי ליוני"
+  t = t.replace(new RegExp(`(?:בן|בת) הזוג של ${NAME} (?:הוא|היא) ${NAME}`, 'g'), (_, y, x) => `${x} נשוי ל${y}`);
+  // "מושון הוא בן הזוג של יוני" / "מושון הוא בעל של יוני" → "מושון נשוי ליוני"
+  t = t.replace(new RegExp(`${NAME} (?:הוא|היא) (?:בן|בת) הזוג של ${NAME}`, 'g'), (_, x, y) => `${x} נשוי ל${y}`);
+  return t;
+}
+
+export function parseStory(rawText: string, existing: Person[], ids: Map<string, string>, about?: string | null): Story {
+  const text = normalizeMates(rawText);
   const byId = new Map(existing.map((p) => [p.id, { ...p }]));
   const byName = new Map<string, Person>();
   for (const p of byId.values()) if (!byName.has(p.name)) byName.set(p.name, p);
@@ -288,6 +300,8 @@ export function parseStory(text: string, existing: Person[], ids: Map<string, st
       const name = words.slice(-n).join(' ');
       if (known(name)) { cut(n); return byName.get(name)!; }
     }
+    // שם חדש בן שתי מילים שמתחיל את המשפט ("מושון חסון נשוי ליוני"): כל הפסוקית היא השם
+    if (words.length === 2 && !FILL.has(words[0]) && !isNum(words[0]) && !relOf(words[0])) { cut(2); return get(words.join(' ')); }
     const last = unV(words[words.length - 1], words.length - 1);
     cut(1);
     return FILL.has(last) ? subject : get(last);

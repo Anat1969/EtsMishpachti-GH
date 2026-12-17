@@ -170,6 +170,7 @@ export function Tree() {
     const mark = (id: string | null, z?: Zone) => { w.querySelectorAll('[data-over]').forEach((x) => x.removeAttribute('data-over')); if (id) w.querySelector(`.card-slot[data-pid="${id}"]`)?.setAttribute('data-over', z ?? ''); };
     const say = (x: number, y: number, txt: string) => { w.setAttribute('data-dragging', ''); const g = ghost.current; if (g) { g.style.display = 'block'; g.textContent = txt; g.style.transform = `translate(${x + 12}px,${y + 12}px)`; } };
     const zoomAt = (cx: number, cy: number, f: number) => {
+      if (editRef.current) return; // בזמן עריכה הזום קבוע, כדי שהכרטיס לא יזוז מתחת לאצבע
       const v = view.current, r = w.getBoundingClientRect();
       const k = clamp(v.k * f, 0.12, 2.5), px = cx - r.left, py = cy - r.top;
       view.current = { k, x: px - ((px - v.x) * k) / v.k, y: py - ((py - v.y) * k) / v.k };
@@ -403,6 +404,10 @@ export function Tree() {
   useEffect(() => { if (s.mode === 'fill' && !storyOn && (!sel || !ix.has(sel))) nextFill(); }, [s.mode, storyOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const panelOpen = storyOn || !!selected;
 
+  // האדם שסביבו מוצגת שורת ההוספה בסרגל: האחרון שהעכבר או האצבע עליו
+  const actP = act ? base.find((p) => p.id === act) ?? null : null;
+  const actOk = !!actP && !s.readOnly && !storyOn && !ed && baseIds.has(actP.id);
+
   return (
     <div className={`tree ${panelOpen ? 'has-panel' : ''}`}>
       <div className="strip">
@@ -465,15 +470,6 @@ export function Tree() {
                 {p.extra?.color && <span className="card-hue" style={{ background: COLORS.find(([c]) => c === p.extra?.color)?.[2] }} title={`הצבע במוקף אידיוטים: ${COLORS.find(([c]) => c === p.extra?.color)?.[1]}`} />}
               </div>
                 
-              {canTell && act === p.id && !ed && (
-                <>
-                  {!(p.parent_a && p.parent_b) && <button type="button" className="plus plus-up" aria-label={`הוספת הורה ל${p.name}`} onClick={() => addNear(p, 'parent')}><b>+</b>הורה</button>}
-                  <button type="button" className="plus plus-down" aria-label={`הוספת ילד או ילדה ל${p.name}`} onClick={() => addNear(p, 'child')}><b>+</b>ילד/ה</button>
-                  <button type="button" className="plus plus-sib" aria-label={`הוספת אח או אחות ל${p.name}`} onClick={() => addNear(p, 'sibling')}><b>+</b>אח/ות</button>
-                  {!p.partner_id && <button type="button" className="plus plus-mate" aria-label={`הוספת בן או בת זוג ל${p.name}`} onClick={() => addNear(p, 'partner')}><b>+</b>בן/בת זוג</button>}
-                </>
-              )}
-              {can && <button type="button" className="card-del" aria-label={`מחיקה: ${p.name}`} onClick={() => del(p)}>מחיקה</button>}
               {canTell && (
                 <button type="button" className="card-tell" aria-label={`ספרו על ${p.name}`} title={`ספרו על ${p.name}`} onClick={() => { if (!dragged.current) tell(p.id); }}>
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v11M8 7v4a4 4 0 008 0V7a4 4 0 00-8 0zM5 11a7 7 0 0014 0M12 18v3" /></svg>
@@ -507,6 +503,16 @@ export function Tree() {
         {!people.length && <p className="canvas-hint">כאן ייבנה העץ, אדם אחרי אדם.</p>}
 
         <div className="tools">
+          {actP && actOk && (
+            <div className="famline" role="group" aria-label={`הוספה ל${actP.name}`}>
+              <span className="famline-name">{actP.name}:</span>
+              {!(actP.parent_a && actP.parent_b) && <button type="button" className="press txt" aria-label={`הוספת הורה ל${actP.name}`} onClick={() => addNear(actP, 'parent')}>+ הורה</button>}
+              <button type="button" className="press txt" aria-label={`הוספת ילד או ילדה ל${actP.name}`} onClick={() => addNear(actP, 'child')}>+ ילד/ה</button>
+              <button type="button" className="press txt" aria-label={`הוספת אח או אחות ל${actP.name}`} onClick={() => addNear(actP, 'sibling')}>+ אח/ות</button>
+              {!actP.partner_id && <button type="button" className="press txt" aria-label={`הוספת בן או בת זוג ל${actP.name}`} onClick={() => addNear(actP, 'partner')}>+ בן/בת זוג</button>}
+              {editOn && <button type="button" className="press txt danger" aria-label={`מחיקה: ${actP.name}`} onClick={() => del(actP)}>מחיקה</button>}
+            </div>
+          )}
           <button type="button" className="press sq" aria-label="הגדלה" onClick={() => { const w = wrap.current!; const v = view.current; const k = clamp(v.k * 1.3, 0.12, 2.5); view.current = { k, x: w.clientWidth / 2 - ((w.clientWidth / 2 - v.x) * k) / v.k, y: w.clientHeight / 2 - ((w.clientHeight / 2 - v.y) * k) / v.k }; apply(true); }}>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           </button>

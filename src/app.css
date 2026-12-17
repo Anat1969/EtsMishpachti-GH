@@ -143,24 +143,8 @@ input.card-age, input.card-job { font-size: 12px; }
 .card-slot[data-over="left"]::after { top: 0; bottom: 0; left: -14px; width: 12px; }
 .card-slot[data-over="right"]::after { top: 0; bottom: 0; right: -14px; width: 12px; }
 .card-slot[data-over="sib"]::after { top: 58px; bottom: 58px; right: 50%; left: -10px; }
-.card-slot[data-act] { z-index: 6; }
 /* ידיות הוספה סביב הכרטיס: למעלה הורה, למטה ילד, בצדדים אח ובן זוג */
-.plus { position: absolute; width: 56px; height: 40px; border: 1px solid var(--ink); background: #fff; color: var(--ink); font-family: var(--body); font-size: 10.5px; font-weight: 600; line-height: 1.1; padding: 0; cursor: pointer; display: grid; place-items: center; align-content: center; box-shadow: var(--shadow-2); z-index: 3; }
-.plus b { font-size: 17px; line-height: 16px; font-weight: 500; }
-.plus:hover, .plus:focus-visible { background: var(--ink); color: #fff; }
-.plus-up { left: 36px; top: -46px; }
-.plus-down { left: 36px; top: 212px; }
-.plus-mate { left: 132px; top: 83px; }
-.plus-sib { left: -60px; top: 83px; }
 /* לפני הלחיצה: כרטיס מקווקו במקום שבו האדם החדש יופיע */
-.plus::after { content: ''; display: none; position: absolute; width: 128px; height: 206px; border: 2px dashed var(--ink); background: rgba(255,255,255,.55); pointer-events: none; z-index: -1; }
-.plus:hover::after { display: block; }
-.plus-up::after { left: -37px; top: -281px; }
-.plus-down::after { left: -37px; top: 113px; }
-.plus-mate::after { left: 27px; top: -84px; }
-.plus-sib::after { left: -117px; top: -84px; }
-.card-del { position: absolute; top: 8px; right: 8px; border: 0; background: #fff; color: var(--cut); font-family: var(--body); font-size: 11px; font-weight: 600; line-height: 20px; padding: 0 6px; cursor: pointer; box-shadow: var(--shadow-1); z-index: 2; }
-.card-del:hover { background: var(--cut); color: #fff; }
 .ghost { display: none; position: fixed; top: 0; left: 0; z-index: 40; pointer-events: none; background: var(--lead); color: #fff; padding: 6px 12px; font-weight: 600; font-size: 14px; box-shadow: var(--shadow-2); white-space: nowrap; }
 .menu-back { position: fixed; inset: 0; z-index: 41; cursor: default; }
 .menu { position: fixed; z-index: 42; width: 260px; display: grid; gap: 2px; background: #fff; padding: 10px; box-shadow: var(--shadow-2); border-top: 4px solid var(--lead); cursor: default; direction: rtl; }
@@ -322,7 +306,6 @@ input.card-age, input.card-job { font-size: 12px; }
   .cover-art path { stroke-dashoffset: 0; }
 }
 
-.canvas[data-dragging] .plus { display: none; }
 .canvas[data-dragging] { cursor: grabbing; }
 
 /* חיפוש בסרגל הראשי */
@@ -352,3 +335,8 @@ input.card-age, input.card-job { font-size: 12px; }
 /* הצבע ממוקף אידיוטים: פס בתחתית הכרטיס. צורה אחרת מקו המסלול ומנקודת יום ההולדת, כדי שלא יתבלבלו */
 .card { position: relative; }
 .card-hue { position: absolute; inset: auto 0 0 0; height: 6px; pointer-events: none; }
+
+/* שורת ההוספה בסרגל: כל הפעולות על האדם שסומן, יחד */
+.famline { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; background: #fff; box-shadow: var(--shadow-2); padding: 6px 10px; flex: 1 0 100%; order: -1; }
+.famline-name { font-size: 14px; color: var(--ink-soft); margin-inline-end: 4px; }
+.famline .danger { color: var(--cut); }
