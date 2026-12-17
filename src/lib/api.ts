@@ -13,6 +13,7 @@ export interface Person {
   partner_id: string | null;
   note: string | null;
   job?: string | null;
+  sort?: number | null; // סדר ידני בין אחים, משמאל לימין. ריק: לפי תאריך לידה
   birth_approx?: boolean; // ידועה רק שנת הלידה: אין יום הולדת, והגיל בערך
   has_photo: boolean;
   photo_v: number;

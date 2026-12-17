@@ -140,6 +140,8 @@ input.card-age, input.card-job { font-size: 12px; }
 .card-slot[data-over="up"]::after { inset: -10px 0 auto 0; height: 58px; }
 .card-slot[data-over="down"]::after { inset: auto 0 -10px 0; height: 58px; }
 .card-slot[data-over="mate"]::after { top: 58px; bottom: 58px; left: 50%; right: -10px; }
+.card-slot[data-over="left"]::after { top: 0; bottom: 0; left: -14px; width: 12px; }
+.card-slot[data-over="right"]::after { top: 0; bottom: 0; right: -14px; width: 12px; }
 .card-slot[data-over="sib"]::after { top: 58px; bottom: 58px; right: 50%; left: -10px; }
 .card-slot[data-act] { z-index: 6; }
 /* ידיות הוספה סביב הכרטיס: למעלה הורה, למטה ילד, בצדדים אח ובן זוג */
