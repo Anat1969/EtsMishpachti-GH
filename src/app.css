@@ -150,15 +150,15 @@ input.card-age, input.card-job { font-size: 12px; }
 .plus:hover, .plus:focus-visible { background: var(--ink); color: #fff; }
 .plus-up { left: 36px; top: -46px; }
 .plus-down { left: 36px; top: 212px; }
-.plus-mate { left: 130px; top: 83px; }
-.plus-sib { left: -58px; top: 83px; }
+.plus-mate { left: 132px; top: 83px; }
+.plus-sib { left: -60px; top: 83px; }
 /* לפני הלחיצה: כרטיס מקווקו במקום שבו האדם החדש יופיע */
 .plus::after { content: ''; display: none; position: absolute; width: 128px; height: 206px; border: 2px dashed var(--ink); background: rgba(255,255,255,.55); pointer-events: none; z-index: -1; }
 .plus:hover::after { display: block; }
-.plus-up::after { left: -37px; top: -241px; }
-.plus-down::after { left: -37px; top: 73px; }
-.plus-mate::after { left: 3px; top: -84px; }
-.plus-sib::after { left: -93px; top: -84px; }
+.plus-up::after { left: -37px; top: -281px; }
+.plus-down::after { left: -37px; top: 113px; }
+.plus-mate::after { left: 27px; top: -84px; }
+.plus-sib::after { left: -117px; top: -84px; }
 .card-del { position: absolute; top: 8px; right: 8px; border: 0; background: #fff; color: var(--cut); font-family: var(--body); font-size: 11px; font-weight: 600; line-height: 20px; padding: 0 6px; cursor: pointer; box-shadow: var(--shadow-1); z-index: 2; }
 .card-del:hover { background: var(--cut); color: #fff; }
 .ghost { display: none; position: fixed; top: 0; left: 0; z-index: 40; pointer-events: none; background: var(--lead); color: #fff; padding: 6px 12px; font-weight: 600; font-size: 14px; box-shadow: var(--shadow-2); white-space: nowrap; }
@@ -324,3 +324,27 @@ input.card-age, input.card-job { font-size: 12px; }
 
 .canvas[data-dragging] .plus { display: none; }
 .canvas[data-dragging] { cursor: grabbing; }
+
+/* חיפוש בסרגל הראשי */
+.bar .bar-nav { flex: 0 0 auto; }
+.bar-find { position: relative; flex: 1 1 96px; max-width: 280px; min-width: 64px; margin-inline-end: auto; }
+.bar-find input { width: 100%; height: 32px; border: 0; border-bottom: 1px solid var(--rule); background: transparent; font: inherit; font-size: 14px; padding: 0 4px; color: var(--ink); border-radius: 0; }
+.bar-find input:focus { outline: none; border-bottom-color: var(--ink); }
+.find-list { position: absolute; top: 38px; inset-inline-start: 0; width: max(100%, 280px); max-height: 60vh; overflow: auto; background: #fff; box-shadow: var(--shadow-2); z-index: 60; margin: 0; padding: 4px; list-style: none; display: grid; gap: 2px; }
+.find-list button { width: 100%; border: 0; background: #fff; font: inherit; text-align: start; padding: 7px 10px; cursor: pointer; display: grid; gap: 1px; color: var(--ink); }
+.find-list button:hover, .find-list button:focus-visible, .find-list button[data-on] { background: var(--rule-soft); outline: none; }
+.find-list small { color: var(--ink-mute); font-size: 12px; }
+.find-list .find-none { padding: 8px 10px; color: var(--ink-mute); font-size: 14px; }
+/* תעודת זהות ופרטים נוספים בכרטיס הפתוח */
+.more-title { font-size: 13px; color: var(--ink-mute); margin: 14px 0 6px; border-top: 1px solid var(--rule); padding-top: 12px; }
+.idcard { display: grid; gap: 6px; margin-top: 10px; }
+.idcard-btn { justify-self: start; border: 1px solid var(--ink); padding: 6px 12px; background: #fff; }
+.idcard-note { font-size: 12px; color: var(--ink-mute); margin: 0; }
+.idcard-got { display: grid; gap: 6px; box-shadow: var(--shadow-1); padding: 10px; }
+.idcard-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+.idcard-got label { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 8px; align-items: center; font-size: 13px; color: var(--ink-mute); }
+.idcard-acts { display: flex; gap: 8px; margin-top: 4px; }
+.swatch { width: 12px; height: 12px; display: inline-block; }
+.chip .swatch { margin-inline-end: 2px; }
+.idiot { font-size: 13px; margin: 6px 0 0; color: var(--ink-soft); }
+@media (max-width: 700px) { .bar-find .mic { display: none; } .bar .bar-nav a { padding: 6px 6px; font-size: 14px; } .bar-status { display: none; } .find-list { position: fixed; top: 50px; inset-inline: 8px; width: auto; } }

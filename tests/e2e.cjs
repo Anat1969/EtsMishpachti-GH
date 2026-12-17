@@ -142,7 +142,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok((await A.page.locator('.panel-name').inputValue()) === 'ענת' && (await A.page.locator('.fill-next').innerText()).includes('תאריך לידה'), 'השלמות: מתחילים מענת, וכתוב מה חסר לה');
   await A.page.screenshot({ path: path.join(SHOTS, 'fill-1440.png') });
   const png = Buffer.from((await A.page.evaluate(() => { const c = document.createElement('canvas'); c.width = 400; c.height = 500; const x = c.getContext('2d'); x.fillStyle = '#c9b8a4'; x.fillRect(0, 0, 400, 500); x.fillStyle = '#6b4f3a'; x.beginPath(); x.arc(200, 210, 110, 0, 7); x.fill(); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
-  await A.page.locator('.panel input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
+  await A.page.locator('.panel-head input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
   await A.page.waitForSelector('.panel-photo img');
   ok(srv.calls.includes('ets_set_photo'), 'התמונה הוקטנה ונשלחה לענן');
   await A.page.locator('.fill-next .lead').click();
@@ -157,6 +157,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   await A.page.waitForFunction(() => document.querySelector('.panel-rel')?.textContent === 'בשבילך: בן');
   ok(/^בן \d+$/.test(await A.page.locator('.panel-age').innerText()), 'הגיל מחושב מתאריך הלידה: ' + await A.page.locator('.panel-age').innerText());
   // הוספה מהירה ליד אדם, ומחיקה עם אישור וביטול
+  await A.page.getByRole('button', { name: 'כל העץ' }).click(); await A.page.waitForTimeout(600);
   await A.page.locator(`.card[data-id="${by('אבישג').id}"]`).click();
   await A.page.waitForFunction(() => document.querySelector('.panel-name')?.value === 'אבישג');
   await A.page.getByRole('button', { name: 'ילדים', exact: true }).click();
@@ -325,6 +326,31 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   ok(free.includes('האחים והאחיות של ענת: אבישג, יפעת כהן') && free.includes('האחים והאחיות של נתן: מיכל'), 'הסיפור מבין בקשה חופשית: "תוסיף 2 אחיות ל..." ו"ל... יש אחות"');
   await B.page.screenshot({ path: path.join(SHOTS, 'free-1440.png') });
   await B.page.locator('.story .panel-x').click();
+  // חיפוש בסרגל הראשי מתביית על האדם ופותח את הכרטיס שלו
+  const find = B.page.getByRole('searchbox', { name: /^חיפוש בעץ/ });
+  await find.fill('נתן');
+  await B.page.locator('.find-list').getByRole('button', { name: /^נתן/ }).first().click();
+  await B.page.waitForSelector('aside.panel'); await B.page.waitForTimeout(700);
+  ok((await B.page.locator('aside.panel').getAttribute('aria-label')) === 'פרטים: נתן', 'חיפוש בסרגל הראשי: בחירה בתוצאה פותחת את הכרטיס ומתמקדת במשפחה');
+  await B.page.screenshot({ path: path.join(SHOTS, 'find-1440.png') });
+  ok((await B.page.locator('aside.panel').getByLabel('תאריך עברי').inputValue()) === 'ה\' באייר התשכ"ח', 'התאריך העברי מחושב מתאריך הלידה');
+  await B.page.locator('aside.panel').getByLabel('כתובת', { exact: true }).fill('הזית 4 הר אדר'); await B.page.keyboard.press('Tab'); await B.page.waitForTimeout(300);
+  await B.page.locator('aside.panel').getByRole('button', { name: 'כחול' }).click(); await B.page.waitForTimeout(300);
+  ok(by('נתן').extra.addr === 'הזית 4 הר אדר' && by('נתן').extra.color === 'blue', 'פרטים נוספים נשמרים בכרטיס: כתובת וצבע');
+  ok((await B.page.locator('.idiot a').getAttribute('href')) === 'https://idiot-mukaf.vercel.app', 'קישור לשאלון של מוקף אידיוטים');
+  // תעודת זהות לדוגמה נקראת במכשיר, מוצגת לאישור, ונשמרת בלי מספר הזהות
+  await B.page.locator('.idcard input[type=file]').setInputFiles(path.join(__dirname, 'fixtures', 'id-sample.png'));
+  await B.page.waitForSelector('.idcard-got', { timeout: 120000 });
+  const idv = (l) => B.page.locator('.idcard-got').getByLabel(l + ' מהתעודה').inputValue();
+  console.log('     נקרא מהתעודה:', await idv('שם פרטי'), '|', await idv('שם משפחה'), '|', await idv('תאריך לידה'), '|', await idv('תאריך עברי'), '|', await idv('כתובת'));
+  ok((await idv('שם משפחה')) === 'ישראלי' && (await idv('תאריך לידה')) === '1968-05-03' && (await idv('כתובת')).includes('ירושלים'), 'תעודת זהות לדוגמה: שם, תאריך לידה וכתובת נקראים מהתמונה');
+  await B.page.locator('aside.panel').evaluate((el) => el.scrollTo(0, el.scrollHeight)); await B.page.screenshot({ path: path.join(SHOTS, 'idcard-1440.png') });
+  await B.page.locator('.idcard-got').getByRole('button', { name: 'שמירה בכרטיס' }).click(); await B.page.waitForTimeout(400);
+  ok(by('נתן').extra.full.endsWith('ישראלי') && by('נתן').extra.addr.includes('ירושלים') && by('נתן').extra.color === 'blue' && !/\d{8,9}/.test(JSON.stringify(by('נתן').extra)), 'מה שאושר נשמר בפרטים הנוספים, בלי מספר זהות');
+  await B.page.locator('aside.panel .panel-x').click();
+  await find.fill('ירושלים');
+  ok((await B.page.locator('.find-list').getByRole('button', { name: /^נתן/ }).count()) === 1, 'החיפוש מוצא גם לפי כתובת');
+  await find.fill(''); await B.page.keyboard.press('Escape');
   await B.page.setViewportSize({ width: 390, height: 844 }); await B.page.waitForTimeout(300);
   await B.page.locator('.tell').tap();
   await B.page.locator('textarea.story-text').fill('אבישג נשואה לדן עם 2 ילדים נועם ושירה, אבישג מקצוע רופאה');
@@ -360,7 +386,7 @@ const overflowing = (page) => page.evaluate(() => [...document.querySelectorAll(
   for (const n of ['יוהד', 'לוטם']) {
     await A.page.locator(`.card[data-id="${by(n).id}"]`).click();
     await A.page.waitForFunction((v) => document.querySelector('.panel-name')?.value === v, n);
-    await A.page.locator('.panel input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
+    await A.page.locator('.panel-head input[type=file]').setInputFiles({ name: 'face.png', mimeType: 'image/png', buffer: png });
     await A.page.waitForSelector('.panel-photo img');
   }
   await A.page.goto(BASE + '/#/who');
