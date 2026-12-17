@@ -1,3 +1,4 @@
+import { Find, type Found } from './pages/Find';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   DEMO_CODE, cachePeople, getCode, loadTree, lsMe, queueDelete, queueSave, readCache, setCode, setPhoto,
@@ -22,6 +23,8 @@ interface Store {
   readOnly: boolean;
   mode: Mode;
   setMode: (m: Mode) => void;
+  find: Found | null;
+  setFind: (f: Found | null) => void;
   setMe: (id: string | null) => void;
   save: (p: Person) => void;
   saveMany: (ps: Person[]) => void;
@@ -63,6 +66,7 @@ export function App() {
   const [status, setStatus] = useState<Status>('idle');
   const [me, setMeState] = useState<string | null>(() => (code ? localStorage.getItem(lsMe(code)) : null));
   const [mode, setMode] = useState<Mode>(null);
+  const [find, setFind] = useState<Found | null>(null);
   const route = useRoute();
   const busy = useRef(0);
 
@@ -112,7 +116,7 @@ export function App() {
     return {
       code, tree, people, me, status, loaded,
       readOnly: !!tree?.is_demo,
-      mode, setMode,
+      mode, setMode, find, setFind,
       setMe: (id) => { setMeState(id); if (code) id ? localStorage.setItem(lsMe(code), id) : localStorage.removeItem(lsMe(code)); },
       save: (p) => {
         if (!code) return;
@@ -149,7 +153,7 @@ export function App() {
       leave: () => { setMode(null); setCode(null); setCodeState(null); setTree(null); setPeople([]); setMeState(null); location.hash = '#/open'; },
       inviteLink: () => `${location.origin}/#/join/${code}`,
     };
-  }, [code, tree, people, me, status, loaded, track, mode]);
+  }, [code, tree, people, me, status, loaded, track, mode, find]);
 
   // כפתור הלוגו מחזיק את פעולות המערכת
   const menu = useRef<HTMLElement>(null);
@@ -181,6 +185,7 @@ export function App() {
             <a href="#/tree" aria-current={page === 'tree' ? 'page' : undefined}>העץ</a>
             <a href="#/who" aria-current={page === 'who' ? 'page' : undefined}>מי זה</a>
           </nav>
+          {code && loaded && people.length > 0 && <Find people={people} onPick={(f) => { setFind(f); if (page !== 'tree') location.hash = '#/tree'; }} />}
           <span className="bar-status" role="status" data-state={status}>{statusText}</span>
           <ai-menu ref={menu} chat="https://claude.ai/code/session_018qeN1BiiHrLbkLwYx21KsC" />
         </header>

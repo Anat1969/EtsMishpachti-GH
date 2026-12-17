@@ -4,11 +4,12 @@ import { childrenOf, generations, indexOf } from './kin';
 
 export const CARD_W = 128;
 export const CARD_H = 206;
-export const ROW = 286;
+export const ROW = 326; // גובה כרטיס ועוד 120 בין דור לדור
 const PHOTO_MID = 52; // אמצע מסגרת התמונה, שם עובר קו הזוג
-const PAIR_GAP = 6;
-const SIB_GAP = 22;
-const TREE_GAP = 64;
+// רשת אחת לכל העץ: 32 בין בני זוג, 48 בין אחים, 96 בין משפחות. קו האחים עובר בדיוק באמצע בין הדורות
+const PAIR_GAP = 32;
+const SIB_GAP = 48;
+const TREE_GAP = 96;
 
 interface Unit { a: Person; b: Person | null; kids: Unit[]; w: number }
 export interface Edge { key: string; from: string[]; to: string; d: string }
@@ -61,8 +62,8 @@ export function layoutTree(people: Person[]): Layout {
     const own = u.b ? CARD_W * 2 + PAIR_GAP : CARD_W;
     const ga = gen.get(u.a.id)!;
     const ux = x0 + (u.w - own) / 2;
-    pos.set(u.a.id, { x: ux, y: ga * ROW, gen: ga });
-    if (u.b) pos.set(u.b.id, { x: ux + CARD_W + PAIR_GAP, y: ga * ROW, gen: ga });
+    pos.set(u.a.id, { x: Math.round(ux), y: ga * ROW, gen: ga });
+    if (u.b) pos.set(u.b.id, { x: Math.round(ux) + CARD_W + PAIR_GAP, y: ga * ROW, gen: ga });
     const below = u.kids.reduce((s, k) => s + k.w, 0) + SIB_GAP * Math.max(0, u.kids.length - 1);
     let kx = x0 + (u.w - below) / 2;
     for (const k of u.kids) { place(k, kx); kx += k.w + SIB_GAP; }
@@ -99,7 +100,7 @@ export function layoutTree(people: Person[]): Layout {
     const sx = adjacent ? (P[0].x + P[1].x) / 2 + CARD_W / 2 : P[0].x + CARD_W / 2;
     const sy = adjacent ? P[0].y + PHOTO_MID : P[0].y + CARD_H;
     const cx = c.x + CARD_W / 2;
-    const midY = c.y - 34;
+    const midY = c.y - (ROW - CARD_H) / 2;
     edges.push({ key: `${pars.join('+')}>${p.id}`, from: pars, to: p.id, d: `M${sx},${sy}V${midY}H${cx}V${c.y}` });
   }
 

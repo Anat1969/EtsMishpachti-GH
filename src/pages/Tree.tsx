@@ -5,6 +5,8 @@ import { ageOf, ageText, childrenOf, cousinsKids, daysToBirthday, indexOf, paren
 import { CARD_H, CARD_W, layoutTree } from '../lib/layout';
 import { photoOf, shrink, usePhotoTick } from '../lib/photos';
 import { Mic } from './Mic';
+import { IdCard } from './IdCard';
+import { hebDate, type Extra } from '../lib/idcard';
 import { birthText, missing, MISS_HE, parseBirth, parseStory } from '../lib/story';
 
 const initials = (name: string) => name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]).join('');
@@ -374,6 +376,13 @@ export function Tree() {
   };
   const pick = (id: string) => { if (!dragged.current && !storyOn) { setSel(id); } };
 
+  // חיפוש מהסרגל הראשי: מתבייתים על האדם והמשפחה שלו, או על כל התוצאות יחד
+  useEffect(() => {
+    const f = s.find;
+    if (!f || !L.pos.size) return;
+    s.setFind(null);
+    if (f.sel) { setSel(f.sel); setTimeout(() => frameIds(f.ids, 1), 60); } else { setSel(null); frameIds(f.ids, 1); }
+  }, [s, L, frameIds]);
   const tell = (id: string | null) => { setSel(null); setAbout(id); setText(''); setLive(''); s.setMode('story'); if (id) setTimeout(() => focusPerson(id), 60); };
   const aboutP = about ? base.find((p) => p.id === about) ?? null : null;
 
@@ -406,7 +415,7 @@ export function Tree() {
           )}
         </h1>
         <p className="strip-sub">
-          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס ומשחררים על כרטיס אחר: למעלה הורה, למטה ילד, בצדדים אח או בן זוג. בין אחים הצד קובע את הסדר.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.' : s.readOnly ? 'לחיצה על אדם פותחת את הפרטים שלו.' : 'לחיצה על אדם פותחת את הפרטים שלו. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.'}
+          {storyOn ? 'אנשים בקו מקווקו עוד לא נשמרו. "הוספה לעץ" שומרת אותם.' : editOn && !s.readOnly ? 'מצב עריכה: לוחצים על מסגרת וכותבים. גוררים כרטיס ומשחררים על כרטיס אחר: למעלה הורה, למטה ילד, בצדדים אח או בן זוג. בין אחים הצד קובע את הסדר.' : me && s.readOnly ? 'לחיצה על אדם מסמנת את הקו ביניכם.' : me ? 'לחיצה על אדם מסמנת את הקו ביניכם. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.' : s.readOnly ? 'לחיצה על אדם פותחת את הפרטים שלו.' : 'לחיצה על אדם פותחת את הפרטים שלו. גוררים כרטיס אל כרטיס אחר כדי לחבר אותו במקום הנכון. סביב הכרטיס: + להוספה.'}
         </p>
       </div>
 
@@ -599,6 +608,7 @@ export function Tree() {
 
 /** מפתח ההורים, בלי תלות בסדר שבו נרשמו */
 const parKey = (p: Person) => [p.parent_a, p.parent_b].filter(Boolean).sort().join('|');
+const COLORS: [NonNullable<Extra['color']>, string, string][] = [['red', 'אדום', '#C0392B'], ['yellow', 'צהוב', '#E2B100'], ['green', 'ירוק', '#2E8B57'], ['blue', 'כחול', '#2F6DB5']];
 type Zone = 'up' | 'down' | 'mate' | 'sib' | 'left' | 'right';
 type Mode = 'kids' | 'partner' | 'parent';
 
@@ -616,6 +626,16 @@ function Panel({ p, path, fill, onTell, onNext, onClose, onGo, onDeleted }: { p:
   const partner = p.partner_id ? ix.get(p.partner_id) : undefined;
   const ro = s.readOnly;
   const patch = (d: Partial<Person>) => s.save({ ...p, ...d });
+  const ex: Extra = p.extra ?? {};
+  const patchEx = (k: keyof Extra, v: string) => { const next: Extra = { ...ex }; if (v) (next as Record<string, string>)[k] = v; else delete next[k]; patch({ extra: next }); };
+  const bhe = ex.bhe || (p.birth_approx ? '' : hebDate(p.birth_date));
+  const exRow = (k: 'full' | 'addr' | 'bhe' | 'father' | 'mother', label: string, val: string, max: number) => (
+    <div><dt>{label}</dt><dd><span className="with-mic">
+      <input key={`${k}:${val}`} className="field" defaultValue={val} readOnly={ro} maxLength={max} aria-label={label}
+        onBlur={(e) => { const v = e.target.value.trim(); if (v !== val) patchEx(k, v); }} />
+      {!ro && <Mic onText={(t) => patchEx(k, t.trim().slice(0, max))} />}
+    </span></dd></div>
+  );
 
   const add = () => {
     const rows = parseQuick(text);
@@ -717,6 +737,22 @@ function Panel({ p, path, fill, onTell, onNext, onClose, onGo, onDeleted }: { p:
           </span>
         </dd></div>
       </dl>
+      <p className="more-title">פרטים נוספים, לא מוצגים בעץ</p>
+      <dl className="facts">
+        {exRow('full', 'שם מלא', ex.full ?? '', 80)}
+        {exRow('bhe', 'תאריך עברי', bhe, 40)}
+        {exRow('addr', 'כתובת', ex.addr ?? '', 160)}
+        {(ex.father || ex.mother) && exRow('father', 'שם האב', ex.father ?? '', 60)}
+        {(ex.father || ex.mother) && exRow('mother', 'שם האם', ex.mother ?? '', 60)}
+        <div><dt>הצבע שלי</dt><dd className="chips">
+          {COLORS.map(([c, he, hex]) => (
+            <button key={c} type="button" className="chip" aria-pressed={ex.color === c} disabled={ro} onClick={() => patchEx('color', ex.color === c ? '' : c)}><span className="swatch" style={{ background: hex }} />{he}</button>
+          ))}
+        </dd></div>
+      </dl>
+      <p className="idiot">הצבע נקבע בשאלון של "מוקף אידיוטים". <a href="https://idiot-mukaf.vercel.app" target="_blank" rel="noopener noreferrer">למילוי השאלון</a>, ואז מסמנים כאן את הצבע שיצא.</p>
+      {!ro && <IdCard p={p} onSave={patch} />}
+
 
       {ro ? <p className="panel-note">זה עץ לדוגמה, עם משפחה בדויה. בעץ שלך כל שדה כאן נערך ונשמר מיד.</p> : (
         <>

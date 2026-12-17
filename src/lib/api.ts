@@ -1,3 +1,4 @@
+import type { Extra } from './idcard';
 // שכבת הנתונים: מקור אחד. כל כתיבה נשלחת לענן מיד, ומה שלא הגיע נשלח שוב בפתיחה הבאה.
 const URL_BASE = 'https://ktqmwpbzcnzkhjskqisy.supabase.co/rest/v1/rpc/';
 const KEY = 'sb_publishable_IkreG7naPa1h-d4kGp1gpA_sLU4tg5q';
@@ -13,6 +14,7 @@ export interface Person {
   partner_id: string | null;
   note: string | null;
   job?: string | null;
+  extra?: Extra | null; // פרטים שלא מוצגים בעץ: שם מלא, כתובת, תאריך עברי, שמות ההורים מהתעודה
   sort?: number | null; // סדר ידני בין אחים, משמאל לימין. ריק: לפי תאריך לידה
   birth_approx?: boolean; // ידועה רק שנת הלידה: אין יום הולדת, והגיל בערך
   has_photo: boolean;
